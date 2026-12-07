@@ -1,5 +1,5 @@
 #!/bin/sh
-# 运行时环境 - 返回安装进度（JSON）
+# 运行时环境 - 返回安装进度（JSON：日志 + 结构化进度）
 
 . /usr/libexec/runtime-env/common.sh
 
@@ -9,7 +9,8 @@ rt_is_running && RUNNING=true
 DONE=false
 grep -q '__RTENV_DONE__' "$RTENV_LOG" 2>/dev/null && DONE=true
 
-SIZE=$(stat -c %s "$RTENV_LOG" 2>/dev/null)
+# 原生 OpenWrt 没有 stat 命令，用 wc -c 取大小
+SIZE=$(wc -c < "$RTENV_LOG" 2>/dev/null | tr -d ' ')
 [ -n "$SIZE" ] || SIZE=0
 
 TEXT=''
@@ -25,4 +26,15 @@ if [ -f "$RTENV_LOG" ]; then
 	}')
 fi
 
-printf '{"running":%s,"done":%s,"size":%s,"text":"%s"}\n' "$RUNNING" "$DONE" "$SIZE" "$TEXT"
+# 安装中每个阶段的状态（由 install.sh 的 rt_prog 写入 progress.json）
+PROG='null'
+if [ -s "$RTENV_PROG" ]; then
+	PROG=$(tr -d '\r\n' < "$RTENV_PROG" 2>/dev/null)
+	case "$PROG" in
+		'{'*'}') ;;
+		*) PROG='null' ;;
+	esac
+fi
+
+printf '{"running":%s,"done":%s,"size":%s,"text":"%s","progress":%s}\n' \
+	"$RUNNING" "$DONE" "$SIZE" "$TEXT" "$PROG"

@@ -6,6 +6,64 @@ RTENV_TMP=${RTENV_TMP:-/tmp/runtime-env-dl}
 RTENV_LOGDIR=/tmp/runtime-env
 RTENV_LOG=$RTENV_LOGDIR/install.log
 RTENV_PID=$RTENV_LOGDIR/install.pid
+RTENV_PROG=$RTENV_LOGDIR/progress.json
+
+# 进度上报：界面轮询 log.sh 读取这个文件
+# stage: prep | download | verify | extract | toolchain | config | link | done | skip | fail
+RT_PROG_COMP=''
+RT_PROG_IDX=0
+RT_PROG_TOTAL=0
+RT_PROG_DONE=''
+RT_PROG_FAILED=''
+RT_PROG_LIST=''
+
+# rt_prog <stage> <百分比> <说明> [总字节数]
+# 说明文字会写进 JSON，先去掉会破坏 JSON 的字符
+rt_prog() {
+	local stage="$1" pct="$2" detail="$3" bytes="${4:-0}" overall=0
+	pct=$(printf '%s' "${pct:-0}" | tr -dc '0-9')
+	[ -n "$pct" ] || pct=0
+	[ "$pct" -le 100 ] 2>/dev/null || pct=100
+	bytes=$(printf '%s' "${bytes:-0}" | tr -dc '0-9')
+	[ -n "$bytes" ] || bytes=0
+	detail=$(printf '%s' "${detail:-}" | tr -d '"\\' | tr -d '\r\n')
+	if [ "${RT_PROG_TOTAL:-0}" -gt 0 ] 2>/dev/null; then
+		overall=$(awk -v i="${RT_PROG_IDX:-0}" -v p="$pct" -v t="$RT_PROG_TOTAL" \
+			'BEGIN{ o=((i-1)+p/100)/t*100; if(o<0)o=0; if(o>100)o=100; printf "%d", o }')
+	fi
+	# 列表首项前面会多一个逗号（循环里统一 append），写文件前去掉
+	RT_PROG_DONE=$(printf '%s' "${RT_PROG_DONE:-}" | sed 's/^,*//')
+	RT_PROG_FAILED=$(printf '%s' "${RT_PROG_FAILED:-}" | sed 's/^,*//')
+	[ -d "$RTENV_LOGDIR" ] || mkdir -p "$RTENV_LOGDIR" 2>/dev/null
+	printf '{"running":1,"comp":"%s","stage":"%s","pct":%s,"bytes":%s,"detail":"%s","idx":%s,"total":%s,"overall":%s,"done":"%s","failed":"%s","list":"%s"}\n' \
+		"${RT_PROG_COMP:-}" "$stage" "$pct" "$bytes" "$detail" \
+		"${RT_PROG_IDX:-0}" "${RT_PROG_TOTAL:-0}" "$overall" \
+		"${RT_PROG_DONE:-}" "${RT_PROG_FAILED:-}" "${RT_PROG_LIST:-}" > "$RTENV_PROG.tmp" 2>/dev/null \
+		&& mv "$RTENV_PROG.tmp" "$RTENV_PROG" 2>/dev/null
+	return 0
+}
+
+# 取已下载文件的总字节数：优先读 HTTP 响应头里的 Content-Length
+rt_hdr_len() {
+	[ -f "$1" ] || return 0
+	local n
+	n=$(sed -n 's/^[Cc]ontent-[Ll]ength: *\([0-9][0-9]*\).*/\1/p' "$1" 2>/dev/null | tail -1)
+	[ -n "$n" ] && printf '%s' "$n"
+}
+
+# 取压缩包解开后的大致字节数（拿不到则返回空，界面改为不确定态）
+rt_unpack_size() {
+	case "$1" in
+		*.tar.xz)
+			if command -v xz >/dev/null 2>&1; then
+				xz --robot -l "$1" 2>/dev/null | awk '$1=="totals"{print $5}'
+			fi
+			;;
+		*.tar.gz|*.tgz)
+			gzip -l "$1" 2>/dev/null | awk '$1 ~ /^[0-9]+$/ {print $2; exit}'
+			;;
+	esac
+}
 
 log() { printf '%s %s\n' "$(date '+%H:%M:%S')" "$*"; }
 warn() { printf '%s [警告] %s\n' "$(date '+%H:%M:%S')" "$*" >&2; }
@@ -111,6 +169,54 @@ rt_fetch() {
 	fi
 }
 
+# rt_fetch_prog <url> <输出文件> <说明>
+# 后台下载 + 每秒刷新一次进度（已下载体积 / 总字节 / 速度）
+rt_fetch_prog() {
+	local u="$1" part="$2" what="$3"
+	local w="$RTENV_LOGDIR/w.dl" pid got total last=0 sp txt t0
+
+	rm -rf "$w"; mkdir -p "$w"
+	rm -f "$part" "$w/hdr" "$w/rc"
+
+	(
+		if rt_has_curl; then
+			curl -fsSL --retry 1 --retry-delay 2 --connect-timeout 15 \
+				--speed-limit 8192 --speed-time 60 --max-time 3600 \
+				-D "$w/hdr" -o "$part" "$u" 2>/dev/null
+		else
+			wget -q -O "$part" -T 60 "$u" 2>/dev/null
+		fi
+		echo $? > "$w/rc"
+	) &
+	pid=$!
+
+	# 注意：ash 里已退出但未回收的子进程仍是僵尸，kill -0 会一直成功，
+	# 因此用哨兵文件判断结束，而不是 kill -0；哨兵放 /tmp，目标盘写满也能退出
+	t0=$(date +%s)
+	while [ ! -f "$w/rc" ]; do
+		[ $(( $(date +%s) - t0 )) -lt 7200 ] || { warn "下载超时，已中止"; break; }
+		got=0
+		[ -f "$part" ] && got=$(wc -c < "$part" 2>/dev/null | tr -d ' \t')
+		[ -n "$got" ] || got=0
+		total=$(rt_hdr_len "$w/hdr")
+		[ -n "$total" ] || total=0
+		sp=$(awk -v g="$got" -v l="$last" 'BEGIN{ d=g-l; if(d<0)d=0; printf "%.1f", d/1048576 }')
+		last=$got
+		if [ "$total" -gt 0 ] 2>/dev/null; then
+			txt=$(awk -v g="$got" -v t="$total" -v s="$sp" -v w="$what" 'BEGIN{
+				printf "下载 %s · %.0f / %.0f MB · %s MB/s", w, g/1048576, t/1048576, s }')
+			rt_prog download "$(awk -v g="$got" -v t="$total" 'BEGIN{ p=g*100/t; if(p>99)p=99; printf "%d", p }')" "$txt" "$total"
+		else
+			txt=$(awk -v g="$got" -v s="$sp" -v w="$what" 'BEGIN{ printf "下载 %s · %.0f MB · %s MB/s", w, g/1048576, s }')
+			rt_prog download 0 "$txt" 0
+		fi
+		sleep 1
+	done
+
+	wait "$pid" 2>/dev/null
+	[ "$(cat "$w/rc" 2>/dev/null)" = 0 ]
+}
+
 # rt_download <候选地址列表（空格分隔）> <输出文件> <sha256|空> <描述>
 # 按顺序逐个尝试，SHA256 通过即采用；全部失败才报错
 rt_download() {
@@ -121,14 +227,16 @@ rt_download() {
 	log "下载 ${what:-组件}"
 	for u in $urls; do
 		log "      源 $u"
+		rt_prog download 0 "连接源：$(printf '%s' "$u" | sed 's#^\(https\{0,1\}://[^/]*\).*#\1#')"
 		t0=$(date +%s)
-		if ! rt_fetch "$u" "$out.part"; then
+		if ! rt_fetch_prog "$u" "$out.part" "${what:-组件}"; then
 			warn "该源不可用，换下一个"
 			rm -f "$out.part"
 			continue
 		fi
 		t1=$(date +%s)
 		if [ -n "$sha" ]; then
+			rt_prog verify 0 "校验 SHA256（${what:-组件}）"
 			got=$(sha256sum "$out.part" 2>/dev/null | awk '{print $1}')
 			if [ "$got" != "$sha" ]; then
 				warn "校验不符（$(printf '%s' "$got" | cut -c1-12)…），换下一个源"
@@ -174,19 +282,52 @@ rt_untar_xz() {
 }
 
 rt_extract() {
-	local f="$1" dest="$2" strip="$3" inner
+	local f="$1" dest="$2" strip="$3" inner tsize pid got pct txt approx w="$RTENV_LOGDIR/w.ex" t0
 	mkdir -p "$dest"
 	rm -rf "$dest"/*
 	mkdir -p "$RTENV_TMP/x"
 	rm -rf "$RTENV_TMP/x"/*
-	case "$f" in
-		*.tar.xz)
-			rt_untar_xz "$f" "$RTENV_TMP/x" \
-				|| die "解包失败：$f（系统缺少 xz，可先安装 xz-utils）"
-			;;
-		*.tar.gz|*.tgz) tar -xzf "$f" -C "$RTENV_TMP/x" || die "解包失败：$f" ;;
-		*) die "不支持的包格式：$f" ;;
-	esac
+	rm -rf "$w"; mkdir -p "$w"
+
+	tsize=$(rt_unpack_size "$f")
+	[ -n "$tsize" ] || tsize=0
+	approx=""
+	if [ "$tsize" -le 0 ] 2>/dev/null && [ "${RT_PROG_EXPECT:-0}" -gt 0 ] 2>/dev/null; then
+		# .tar.gz 在 busybox 上没有可靠的长度探测手段（gzip 无 -l、无 od），
+		# 退化为按组件预估体积估算，文字上标注「约」
+		tsize=$((RT_PROG_EXPECT * 1048576))
+		approx="约 "
+	fi
+	rt_prog extract 0 "解压 $(basename "$f")"
+
+	(
+		case "$f" in
+			*.tar.xz) rt_untar_xz "$f" "$RTENV_TMP/x" ;;
+			*.tar.gz|*.tgz) tar -xzf "$f" -C "$RTENV_TMP/x" ;;
+			*) exit 2 ;;
+		esac
+		echo $? > "$w/rc"
+	) &
+	pid=$!
+
+	t0=$(date +%s)
+	while [ ! -f "$w/rc" ]; do
+		[ $(( $(date +%s) - t0 )) -lt 3600 ] || { warn "解压超时，已中止"; break; }
+		got=$(( $(rt_size_num "$RTENV_TMP/x") * 1024 ))
+		if [ "$tsize" -gt 0 ] 2>/dev/null; then
+			pct=$(awk -v g="$got" -v t="$tsize" 'BEGIN{ p=g*100/t; if(p>99)p=99; printf "%d", p }')
+			txt=$(awk -v g="$got" -v t="$tsize" -v a="$approx" -v n="$(basename "$f")" 'BEGIN{
+				printf "解压 %s · %.0f / %s%.0f MB", n, g/1048576, a, t/1048576 }')
+		else
+			pct=0
+			txt=$(awk -v g="$got" -v n="$(basename "$f")" 'BEGIN{ printf "解压 %s · %.0f MB", n, g/1048576 }')
+		fi
+		rt_prog extract "$pct" "$txt" "$tsize"
+		sleep 1
+	done
+	wait "$pid" 2>/dev/null
+	[ "$(cat "$w/rc" 2>/dev/null)" = 0 ] || die "解包失败：$f（系统缺少 xz 时可先安装 xz-utils）"
+
 	if [ "$strip" = "strip" ]; then
 		inner=$(ls -A "$RTENV_TMP/x" | head -1)
 		[ -d "$RTENV_TMP/x/$inner" ] || die "无法识别解包结构"
@@ -213,6 +354,7 @@ rt_skip() {
 	[ -n "$RTENV_FORCE" ] && return 1
 	[ -f "$dir/.rtenv-version" ] || return 1
 	log "$name 已安装（$(cat "$dir/.rtenv-version" 2>/dev/null)），跳过"
+	rt_prog skip 100 "$name 已安装，跳过"
 	return 0
 }
 
@@ -235,7 +377,9 @@ rt_size() {
 
 # 目录占用（KB 数值，用于相加）
 rt_size_num() {
-	du -sk "$1" 2>/dev/null | awk '{print $1+0}'
+	local n
+	n=$(du -sk "$1" 2>/dev/null | awk '{print $1+0}')
+	printf '%s' "${n:-0}"
 }
 
 # KB 数值 -> 人类可读

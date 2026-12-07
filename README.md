@@ -9,7 +9,10 @@
 ![应用页面](docs/screenshots/rtenv-final.png)
 
 <sub>上图为 iStoreOS 25.12（aarch64）实机；x86_64 上的原生 OpenWrt 24.10 页面见
-[docs/screenshots/rtenv-x86.png](docs/screenshots/rtenv-x86.png)。</sub>
+[docs/screenshots/rtenv-x86.png](docs/screenshots/rtenv-x86.png)。
+
+<sub>安装过程中的实时进度（每个运行时一行、顶部一条整体进度，说明当前在下载还是解压）：
+[docs/screenshots/rtenv-progress.png](docs/screenshots/rtenv-progress.png)。</sub>
 
 ## 为什么需要它
 
@@ -29,6 +32,8 @@
 |---|---|
 | 六运行时 | Python / Node.js / Go / Rust / Zig / Java，可任意勾选，「全选 / 全不选」一键切换 |
 | JDK 可选 | Java 可在 JDK 8 / 11 / 17 / 21 / 25（最新 LTS）之间切换，两个架构都有 musl 原生构建 |
+| 实时进度 | 每个运行时行内一条进度条 + 当前动作（下载 xx/共 xx MB、解压、校验、配置…），顶部另有整体进度条 |
+| 失败可见 | 组件失败标红并提示重试；已完成/等待中的组件分别用绿条与灰条区分 |
 | 全自动 | 应用装好后自动开始在后台下载安装，页面实时滚动日志 |
 | 磁盘自选 | 下拉列出所有分区（容量、可用、文件系统），默认空闲最多 |
 | 镜像优先 | 每个组件内置多个下载源，逐个尝试，SHA256 校验通过才采用 |
@@ -89,21 +94,21 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.8.run
-chmod +x runtime-env-1.0.8.run
-./runtime-env-1.0.8.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.9.run
+chmod +x runtime-env-1.0.9.run
+./runtime-env-1.0.9.run
 ```
 
 装完会自动在后台开始下载六个运行时（已装好的自动跳过）。如果只想先装界面：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.8.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.9.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.8.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.9.run
 ```
 
 ## 使用
@@ -114,7 +119,10 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.8.run
 2. 勾选需要的运行时（默认全选）——标题右侧的「全选 / 全不选」可一键切换；
    Java 行右侧的下拉框可选 JDK 8 / 11 / 17 / 21 / 25，切换后再次安装会自动替换旧版本；
 3. 「已安装组件处理」选 **跳过**（默认）或 **覆盖重装** —— 覆盖会先删除该组件目录，再重新下载；
-4. 点「开始安装」，日志会自动滚动到结束；
+4. 点「开始安装」：
+   每个运行时行内会出现进度条，并实时显示当前动作（`下载 Python 3.13.18 · 35 / 160 MB · 2.1 MB/s`、
+   `校验 SHA256`、`解压 py.tar.gz`、`写入 pip 镜像配置`…）；顶部另有一条整体进度条，
+   显示「第 3 / 6 个 · 45%」。失败的行会标红并提示重试；
 5. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
 
 命令行等价用法：
@@ -153,7 +161,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.8.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.8
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.9
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`。
@@ -167,7 +175,7 @@ https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.8
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.8.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.9.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，

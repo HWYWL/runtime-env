@@ -24,7 +24,7 @@ fi
 
 mkdir -p "$RTENV_LOGDIR"
 : > "$RTENV_LOG"
-rm -f "$RTENV_PID"
+rm -f "$RTENV_PID" "$RTENV_PROG" "$RTENV_PROG.tmp"
 
 # Java 版本偏好随任务一起传入，避免后台任务与界面选择不一致
 JAVAV=$(rt_java_ver 2>/dev/null)

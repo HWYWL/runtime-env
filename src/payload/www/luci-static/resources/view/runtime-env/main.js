@@ -2,6 +2,13 @@
 'require view';
 'require fs';
 
+// 阶段代码 -> 中文（在渲染时再过一遍 _()，模块加载时不调用翻译函数）
+var STAGE_LABEL = {
+	prep: '准备', download: '下载', verify: '校验', extract: '解压',
+	toolchain: '安装工具链', config: '配置', link: '建立软链',
+	done: '完成', skip: '跳过', fail: '失败'
+};
+
 var COMPS = [
 	{ name: 'python', title: 'Python',        ver: '3.13.18',   size: '160 MB', desc: 'CPython 独立构建 + pip，已配阿里源' },
 	{ name: 'nodejs', title: 'Node.js',       ver: '26.13.1',   size: '232 MB', desc: 'musl 原生构建 + npm，已配 npmmirror' },
@@ -132,6 +139,12 @@ return view.extend({
 					descLine,
 					E('div', { 'class': 're-size', id: c.java ? 're-java-size' : null }, sizeTxt)
 				]),
+				E('div', { 'class': 're-prog', 'data-comp': c.name }, [
+					E('div', { 'class': 're-pbar', id: 're-pb-' + c.name }, [
+						E('i', { id: 're-pi-' + c.name, style: 'width:0' })
+					]),
+					E('div', { 'class': 're-pdesc', id: 're-pd-' + c.name }, '')
+				]),
 				E('button', {
 					'class': 'btn cbi-button cbi-button-remove re-uninst',
 					'data-comp': c.name,
@@ -205,7 +218,14 @@ return view.extend({
 			]),
 
 			E('div', { 'class': 're-card', id: 're-logbox', style: log.text ? '' : 'display:none' }, [
-				E('div', { 'class': 're-card-title' }, _('安装进度')),
+				E('div', { 'class': 're-card-head' }, [
+					E('div', { 'class': 're-card-title' }, _('安装进度')),
+					E('div', { 'class': 're-ovpct', id: 're-ov-pct' }, '')
+				]),
+				E('div', { 'class': 're-pbar re-pbar-lg', id: 're-ov-wrap' }, [
+					E('i', { id: 're-ov-bar', style: 'width:0' })
+				]),
+				E('div', { 'class': 're-ovtext', id: 're-ov-text' }, ''),
 				E('pre', { 'class': 're-log', id: 're-log' }, log.text || '')
 			]),
 
@@ -218,13 +238,15 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.8'
+					_('作者') + ' 一叶秋枫　·　v1.0.9'
 				])
 			])
 		]);
 
 		window.setTimeout(function() {
 			self.bind();
+			// 打开页面时先按上次的状态回填一遍进度（安装中会继续轮询刷新）
+			if (log.running || log.text) self.applyProgress(log);
 			if (log.running) {
 				self.showLog(true);
 				self.startPoll();
@@ -249,9 +271,9 @@ return view.extend({
 			'.re-page .re-card select,.re-page .re-card .cbi-input-select{width:100%!important;max-width:100%;box-sizing:border-box;display:block}',
 			'.re-page .re-card select.re-java-sel{width:auto!important;min-width:132px;display:inline-block;padding:1px 6px;height:auto;font-size:.88em;margin:0}',
 			'.re-hint{opacity:.7;font-size:.92em;margin-top:6px;line-height:1.55}',
-			'.re-row{display:flex;align-items:flex-start;gap:12px;padding:10px 4px;border-top:1px solid rgba(127,127,127,.15)}',
+			'.re-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px;padding:10px 4px;border-top:1px solid rgba(127,127,127,.15)}',
 			'.re-row:first-child{border-top:0}',
-			'.re-row-main{flex:1;min-width:0}',
+			'.re-row-main{flex:1 1 300px;min-width:0}',
 			'.re-row-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
 			'.re-ver{font-size:.86em;opacity:.7}',
 			'.re-desc-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
@@ -259,7 +281,18 @@ return view.extend({
 			'.re-size{font-size:.85em;opacity:.6;margin-top:2px}',
 			'.re-badge{font-size:.76em;padding:1px 7px;border-radius:10px;background:rgba(127,127,127,.18)}',
 			'.re-badge.re-ok{background:rgba(46,160,67,.18);color:#2ea043}',
-			'.re-uninst{flex-shrink:0}',
+			'.re-uninst{flex:0 0 auto;margin-left:auto}',
+			'.re-prog{flex:1 1 210px;min-width:150px;max-width:430px;padding-top:4px}',
+			'.re-pbar{position:relative;height:8px;border-radius:5px;background:rgba(127,127,127,.20);overflow:hidden}',
+			'.re-pbar>i{display:block;height:100%;width:0;border-radius:5px;background:#2196f3;transition:width .4s ease}',
+			'.re-pbar.re-ok>i{background:#2ea043}',
+			'.re-pbar.re-err>i{background:#d9534f}',
+			'.re-pbar.re-indet>i{width:38%!important;animation:re-slide 1.4s ease-in-out infinite}',
+			'@keyframes re-slide{0%{margin-left:-38%}100%{margin-left:100%}}',
+			'.re-pbar-lg{height:12px;margin:0}',
+			'.re-pdesc{font-size:.8em;opacity:.6;margin-top:5px;line-height:1.45;word-break:break-word}',
+			'.re-ovpct{font-size:.9em;font-weight:600;opacity:.85}',
+			'.re-ovtext{font-size:.92em;margin:8px 0 10px;line-height:1.5;word-break:break-word}',
 			'.re-actions{display:flex;align-items:center;gap:10px;margin:4px 0 16px;flex-wrap:wrap}',
 			'.re-mode{display:flex;gap:22px;flex-wrap:wrap;margin:2px 0 4px}',
 			'.re-radio{display:flex;align-items:center;gap:7px;cursor:pointer}',
@@ -438,6 +471,7 @@ return view.extend({
 		if (btn) btn.disabled = true;
 		this.setMsg(_('正在启动安装任务…'));
 		this.showLog(true);
+		this.resetProgress(comps.length);
 
 		fs.exec('/usr/libexec/runtime-env/start.sh', [target, comps.join(','), mode]).then(function(res) {
 			var r = {};
@@ -455,10 +489,103 @@ return view.extend({
 		});
 	},
 
+	// 用后端 progress.json 刷新每行与整体进度
+	applyProgress: function(r) {
+		var p = (r && r.progress) ? r.progress : null;
+		var active = !!(r && r.running && !r.done && p);
+		var doneList = (p && p.done) ? String(p.done).split(',') : [];
+		var failList = (p && p.failed) ? String(p.failed).split(',') : [];
+		var runList = (p && p.list) ? String(p.list).split(' ') : [];
+
+		COMPS.forEach(function(c) {
+			var bar = document.getElementById('re-pb-' + c.name);
+			var fill = document.getElementById('re-pi-' + c.name);
+			var desc = document.getElementById('re-pd-' + c.name);
+			if (!bar || !fill || !desc) return;
+
+			var isFail = failList.indexOf(c.name) >= 0;
+			var isDone = doneList.indexOf(c.name) >= 0;
+			var isCur = active && p.comp === c.name;
+			var inRun = !runList.length || runList.indexOf(c.name) >= 0;
+
+			if (isCur) {
+				var pct = parseInt(p.pct, 10) || 0;
+				var indet = (p.stage === 'download' || p.stage === 'extract' || p.stage === 'toolchain')
+					&& !(parseInt(p.bytes, 10) > 0);
+				bar.className = 're-pbar' + (indet ? ' re-indet' : '');
+				fill.style.width = pct + '%';
+				var lab = STAGE_LABEL[p.stage] ? _(STAGE_LABEL[p.stage]) : _('进行中');
+				var det = p.detail || '';
+				desc.textContent = (det.indexOf(lab) === 0) ? det : (lab + '：' + det);
+				desc.style.opacity = '.85';
+			} else if (!inRun) {
+				bar.className = 're-pbar';
+				fill.style.width = '0%';
+				desc.textContent = '';
+			} else if (isFail) {
+				bar.className = 're-pbar re-err';
+				fill.style.width = '100%';
+				desc.textContent = _('安装失败，再点「开始安装」会重试');
+				desc.style.opacity = '.8';
+			} else if (isDone) {
+				bar.className = 're-pbar re-ok';
+				fill.style.width = '100%';
+				desc.textContent = _('已完成');
+				desc.style.opacity = '.6';
+			} else if (active) {
+				bar.className = 're-pbar';
+				fill.style.width = '0%';
+				desc.textContent = _('等待中');
+				desc.style.opacity = '.5';
+			} else {
+				bar.className = 're-pbar';
+				fill.style.width = '0%';
+				desc.textContent = '';
+			}
+		});
+
+		var ovBar = document.getElementById('re-ov-bar');
+		var ovPct = document.getElementById('re-ov-pct');
+		var ovTxt = document.getElementById('re-ov-text');
+		var ovWrap = document.getElementById('re-ov-wrap');
+		if (!ovBar || !ovPct || !ovTxt || !ovWrap) return;
+
+		if (active) {
+			var op = parseInt(p.overall, 10) || 0;
+			ovWrap.className = 're-pbar re-pbar-lg';
+			ovBar.style.width = op + '%';
+			ovPct.textContent = ((parseInt(p.total, 10) > 0)
+				? (_('第') + ' ' + p.idx + ' / ' + p.total + ' ' + _('个') + '　') : '') + op + '%';
+			var olab = STAGE_LABEL[p.stage] ? _(STAGE_LABEL[p.stage]) : '';
+			var odet = p.detail || '';
+			ovTxt.textContent = (!olab || odet.indexOf(olab) === 0) ? odet : (olab + '：' + odet);
+		} else if (r && r.done) {
+			var m = /__RTENV_DONE__ rc=(\d+)/.exec(r.text || '');
+			// 退出码非 0 或有失败组件都算未完成
+			var bad = !!(m && m[1] !== '0') || !!(p && p.failed);
+			ovWrap.className = 're-pbar re-pbar-lg' + (bad ? ' re-err' : ' re-ok');
+			ovBar.style.width = '100%';
+			ovPct.textContent = bad ? _('有组件未完成') : _('已完成 100%');
+			if (p && p.detail) ovTxt.textContent = p.detail;
+		}
+	},
+
+	resetProgress: function(total) {
+		this.showLog(true);
+		this.applyProgress({
+			running: true, done: false,
+			progress: {
+				comp: '', stage: 'prep', pct: 0, bytes: 0,
+				detail: _('正在启动安装任务…'), idx: 0, total: total || 0,
+				overall: 0, done: '', failed: '', list: ''
+			}
+		});
+	},
+
 	startPoll: function() {
 		var self = this;
 		if (this.state.poll) return;
-		this.state.poll = window.setInterval(function() { self.pollOnce(); }, 2000);
+		this.state.poll = window.setInterval(function() { self.pollOnce(); }, 1500);
 	},
 
 	stopPoll: function() {
@@ -473,6 +600,7 @@ return view.extend({
 		fs.exec('/usr/libexec/runtime-env/log.sh', []).then(function(res) {
 			var out = (res.stdout || '').trim(), r;
 			try { r = JSON.parse(out); } catch (e) { return; }
+			self.applyProgress(r);
 			var log = document.getElementById('re-log');
 			if (log) {
 				log.textContent = r.text || '';

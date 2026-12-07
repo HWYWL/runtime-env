@@ -112,13 +112,17 @@ install_python() {
 
 	rt_extract "$RTENV_TMP/py.tar.gz" "$dest" strip
 	rm -f "$RTENV_TMP/py.tar.gz"
+
+	rt_prog config 0 "修正 pip 包装脚本"
 	fix_python_wrappers "$dest"
 
+	rt_prog link 0 "建立 python / pip 命令软链"
 	rt_link "$dest/bin/python3" python3
 	rt_link "$dest/bin/python3" python
 	rt_link "$dest/bin/pip3" pip3
 	rt_link "$dest/bin/pip3" pip
 
+	rt_prog config 0 "写入 pip 镜像配置（阿里云）"
 	mkdir -p "$dest/pip-cache"
 	cat > /etc/pip.conf << EOF
 [global]
@@ -130,6 +134,7 @@ timeout = 60
 EOF
 
 	rt_mark "$dest" "$PY_VER"
+	rt_prog done 100 "Python $PY_VER 安装完成（$(rt_size "$dest")）"
 	log "Python 完成：$dest（$(rt_size "$dest")）"
 }
 
@@ -152,16 +157,19 @@ install_nodejs() {
 	rt_extract "$RTENV_TMP/node.tar.xz" "$dest" strip
 	rm -f "$RTENV_TMP/node.tar.xz"
 
+	rt_prog config 0 "检查 Node.js 运行依赖"
 	# unofficial-builds 的 musl 版 node 动态依赖 libstdc++（原生 OpenWrt 默认未装）
 	if ! "$dest/bin/node" -v >/dev/null 2>&1; then
 		log "Node.js 依赖 libstdc++，尝试安装 libstdcpp6"
 		rt_pkg_ensure libstdcpp6 || rt_pkg_ensure libstdcpp || warn "libstdc++ 安装失败"
 	fi
 
+	rt_prog link 0 "建立 node / npm / npx 命令软链"
 	rt_link "$dest/bin/node" node
 	rt_link "$dest/bin/npm" npm
 	rt_link "$dest/bin/npx" npx
 
+	rt_prog config 0 "写入 npm 镜像配置（npmmirror）"
 	mkdir -p "$dest/etc" "$dest/npm-cache"
 	cat > "$dest/etc/npmrc" << EOF
 registry=https://registry.npmmirror.com
@@ -171,6 +179,7 @@ audit=false
 EOF
 
 	rt_mark "$dest" "$NODE_VER"
+	rt_prog done 100 "Node.js $NODE_VER 安装完成（$(rt_size "$dest")）"
 	log "Node.js 完成：$dest（$(rt_size "$dest")）"
 }
 
@@ -195,6 +204,7 @@ install_go() {
 	rt_extract "$RTENV_TMP/go.tar.gz" "$dest" strip
 	rm -f "$RTENV_TMP/go.tar.gz"
 
+	rt_prog config 0 "初始化 GOPATH 与编译缓存"
 	gopath="$TARGET/go-path"
 	mkdir -p "$gopath/bin" "$gopath/pkg/mod" "$gopath/cache/build"
 	export GOENV="$gopath/env"
@@ -205,14 +215,47 @@ install_go() {
 	"$dest/bin/go" env -w GOSUMDB="sum.golang.google.cn" >/dev/null 2>&1
 	"$dest/bin/go" env -w GOFLAGS="-buildvcs=false" >/dev/null 2>&1
 
+	rt_prog link 0 "建立 go / gofmt 命令软链"
 	rt_link "$dest/bin/go" go
 	rt_link "$dest/bin/gofmt" gofmt
 
 	rt_mark "$dest" "$GO_VER"
+	rt_prog done 100 "Go $GO_VER 安装完成（$(rt_size "$dest")）"
 	log "Go 完成：$dest（$(rt_size "$dest")），GOPATH=$gopath"
 }
 
 # ---------------------------------------------------------------- Rust
+# rust_try <dist 服务器> <update root> <RUSTUP_HOME> <CARGO_HOME> <triple>
+# 后台跑一次 rustup-init，同时按已写入体积刷新进度（rustup 自身进度不便于解析）
+rust_try() {
+	local dist="$1" upd="$2" rh="$3" ch="$4" triple="$5"
+	local w="$RTENV_LOGDIR/w.rs" pid got pct txt total=419430400 t0
+
+	rm -rf "$w"; mkdir -p "$w"
+	(
+		RUSTUP_HOME="$rh" CARGO_HOME="$ch" \
+		RUSTUP_DIST_SERVER="$dist" RUSTUP_UPDATE_ROOT="$upd" \
+			"$RTENV_TMP/rustup-init" -y --no-modify-path --profile minimal \
+			--default-toolchain "stable-$triple" >/dev/null 2>&1
+		echo $? > "$w/rc"
+	) &
+	pid=$!
+
+	t0=$(date +%s)
+	while [ ! -f "$w/rc" ]; do
+		[ $(( $(date +%s) - t0 )) -lt 7200 ] || { warn "工具链安装超时，已中止"; break; }
+		got=$(( $(rt_size_num "$rh") * 1024 ))
+		pct=$(awk -v g="$got" -v t="$total" 'BEGIN{ p=g*100/t; if(p>97)p=97; if(p<0)p=0; printf "%d", p }')
+		txt=$(awk -v g="$got" -v d="$dist" -v t="$total" 'BEGIN{
+			sub(/\/rust$/,"",d);
+			printf "安装 rustup 工具链 · 已写入 %.0f / %.0f MB（源 %s）", g/1048576, t/1048576, d }')
+		rt_prog toolchain "$pct" "$txt" "$total"
+		sleep 2
+	done
+	wait "$pid" 2>/dev/null
+	[ "$(cat "$w/rc" 2>/dev/null)" = 0 ]
+}
+
 install_rust() {
 	step "Rust (rustup, musl 工具链)"
 	local rustup_home="$TARGET/rustup" cargo_home="$TARGET/cargo"
@@ -230,6 +273,7 @@ install_rust() {
 	chmod 755 "$RTENV_TMP/rustup-init"
 
 	mkdir -p "$rustup_home" "$cargo_home"
+	rt_prog toolchain 0 "安装 rustup 工具链（约 400 MB，需数分钟）"
 	log "正在安装工具链（约 400 MB，请耐心等待）..."
 
 	# 自定义镜像里若含完整 rustup 分发树（<镜像>/rust/dist/channel-rust-stable.toml），
@@ -250,23 +294,17 @@ install_rust() {
 		log "工具链使用自定义镜像：$dist_srv"
 	fi
 
-	RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
-	RUSTUP_DIST_SERVER="$dist_srv" RUSTUP_UPDATE_ROOT="$upd_root" \
-		"$RTENV_TMP/rustup-init" -y --no-modify-path --profile minimal \
-		--default-toolchain "stable-$triple" >>/dev/null 2>&1 \
-		|| {
-			warn "首选源失败，改用 rsproxy 重试"
-			RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
-			RUSTUP_DIST_SERVER=https://rsproxy.cn RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup \
-				"$RTENV_TMP/rustup-init" -y --no-modify-path --profile minimal \
-				--default-toolchain "stable-$triple" >/dev/null 2>&1
-		}
-	[ -x "$cargo_home/bin/rustc" ] || {
+	rust_try "$dist_srv" "$upd_root" "$rustup_home" "$cargo_home" "$triple" || true
+	if [ ! -x "$cargo_home/bin/rustc" ]; then
+		warn "首选源失败，改用 rsproxy 重试"
+		rust_try https://rsproxy.cn https://rsproxy.cn/rustup \
+			"$rustup_home" "$cargo_home" "$triple" || true
+	fi
+	if [ ! -x "$cargo_home/bin/rustc" ]; then
 		warn "镜像均失败，改用官方源重试"
-		RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
-			"$RTENV_TMP/rustup-init" -y --no-modify-path --profile minimal \
-			--default-toolchain "stable-$triple" >/dev/null 2>&1
-	}
+		rust_try https://static.rust-lang.org https://static.rust-lang.org/rustup \
+			"$rustup_home" "$cargo_home" "$triple" || true
+	fi
 	[ -x "$cargo_home/bin/rustc" ] || die "Rust 工具链安装失败"
 	rm -f "$RTENV_TMP/rustup-init"
 
@@ -287,6 +325,7 @@ install_rust() {
 		"$cargo_home/bin/rustc" -V >/dev/null 2>&1 || warn "rustc 仍无法运行，请手动安装 libgcc1（apk add libgcc1 / opkg install libgcc1）"
 	fi
 
+	rt_prog config 0 "安装 rustfmt / clippy 组件"
 	log "安装 rustfmt / clippy 组件"
 	RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
 		"$cargo_home/bin/rustup" component add rustfmt clippy >/dev/null 2>&1 || warn "组件安装失败，不影响基本使用"
@@ -310,6 +349,7 @@ EOF
 		ln -sf "$tc/lib/rustlib/$triple/bin/rust-lld" /usr/bin/rust-lld
 	fi
 
+	rt_prog link 0 "建立 rustc / cargo 命令软链"
 	for b in rustc cargo rustup rustfmt cargo-clippy clippy-driver; do
 		[ -e "$cargo_home/bin/$b" ] && rt_link "$cargo_home/bin/$b" "$b"
 	done
@@ -321,6 +361,7 @@ EOF
 
 	ver=$("$cargo_home/bin/rustc" -V 2>/dev/null | awk '{print $2}')
 	rt_mark "$cargo_home" "${ver:-stable}"
+	rt_prog done 100 "Rust 工具链安装完成（$(rt_size "$rustup_home")）"
 	log "Rust 完成：$cargo_home（$(rt_size "$cargo_home") + 工具链 $(rt_size "$rustup_home")）"
 }
 
@@ -344,10 +385,12 @@ install_zig() {
 	rt_extract "$RTENV_TMP/zig.tar.xz" "$dest" strip
 	rm -f "$RTENV_TMP/zig.tar.xz"
 
+	rt_prog config 0 "初始化 Zig 全局缓存目录"
 	mkdir -p "$TARGET/zig-cache/global-cache"
 	rt_link "$dest/zig" zig
 
 	rt_mark "$dest" "$ZIG_VER"
+	rt_prog done 100 "Zig $ZIG_VER 安装完成（$(rt_size "$dest")）"
 	log "Zig 完成：$dest（$(rt_size "$dest")）"
 }
 
@@ -395,12 +438,14 @@ install_java() {
 	rt_extract "$RTENV_TMP/java.tar.gz" "$dest" strip
 	rm -f "$RTENV_TMP/java.tar.gz"
 
+	rt_prog link 0 "建立 java / javac 等命令软链"
 	# JDK 8 没有 jshell/jlink，存在才建软链
 	for b in java javac jar jshell keytool jlink; do
 		[ -e "$dest/bin/$b" ] && rt_link "$dest/bin/$b" "$b"
 	done
 
 	rt_mark "$dest" "$jver"
+	rt_prog done 100 "JDK $jv LTS（$jver）安装完成（$(rt_size "$dest")）"
 	log "Java 完成：$dest（$(rt_size "$dest")，JDK $jv LTS / $jver）"
 }
 
@@ -421,7 +466,19 @@ log " 运行时环境 一键安装开始"
 log "=============================================="
 
 FAILED=""
+RT_PROG_TOTAL=$(printf '%s' "$COMPS" | tr ',' '\n' | grep -c .)
+RT_PROG_LIST=$(printf '%s' "$COMPS" | tr ',' ' ')
+RT_PROG_IDX=0
+RT_PROG_DONE=''
+RT_PROG_FAILED=''
+rt_prog prep 0 "准备安装到 $TARGET"
+
 for c in $(echo "$COMPS" | tr ',' ' '); do
+	RT_PROG_IDX=$((RT_PROG_IDX + 1))
+	RT_PROG_COMP="$c"
+	RT_PROG_EXPECT=$(comp_size "$c")
+	export RT_PROG_EXPECT
+	rt_prog prep 0 "准备安装 $c（$RT_PROG_IDX / $RT_PROG_TOTAL）"
 	# 每个组件放子 shell 里跑：单个组件 die 不会中断整批安装
 	(
 		case "$c" in
@@ -433,8 +490,17 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 			java)   install_java ;;
 			*) warn "未知组件：$c"; exit 1 ;;
 		esac
-	) || { warn "组件 $c 安装失败，继续其余组件"; FAILED="$FAILED $c"; }
+	) || {
+		warn "组件 $c 安装失败，继续其余组件"
+		FAILED="$FAILED $c"
+		RT_PROG_FAILED="$RT_PROG_FAILED,$c"
+		rt_prog fail 0 "$c 安装失败，继续其余组件"
+	}
+	RT_PROG_DONE="$RT_PROG_DONE,$c"
+	rt_prog prep 100 "$c 处理结束（$RT_PROG_IDX / $RT_PROG_TOTAL）"
 done
+RT_PROG_FAILED=$(printf '%s' "$RT_PROG_FAILED" | sed 's/^,//')
+RT_PROG_DONE=$(printf '%s' "$RT_PROG_DONE" | sed 's/^,//')
 
 # 补齐 /usr/bin 命令软链（已安装但软链丢失时也能修复）
 ensure_links() {
@@ -525,9 +591,22 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 		rust) d="$TARGET/cargo" ;;
 		*)    d="$TARGET/$c" ;;
 	esac
-	log "  $c -> $(cat "$d/.rtenv-version" 2>/dev/null || echo '已安装')"
+	if [ -f "$d/.rtenv-version" ]; then
+		log "  $c -> $(cat "$d/.rtenv-version")"
+	else
+		log "  $c -> 未完成"
+	fi
 done
 log "重新登录 SSH 或执行 . /etc/profile.d/runtime-env.sh 即可生效"
+
+if [ -n "$FAILED" ]; then
+	RT_PROG_COMP=''
+	rt_prog fail 100 "部分组件未完成：$FAILED"
+else
+	RT_PROG_COMP=''
+	RT_PROG_IDX=$RT_PROG_TOTAL
+	rt_prog done 100 "全部完成，安装位置 $TARGET"
+fi
 
 if [ -n "$FAILED" ]; then
 	warn "以下组件未能完成：$FAILED（已完成的可直接使用，重新点安装会跳过它们重试失败的）"
