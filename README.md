@@ -233,6 +233,22 @@ musl 目标默认用 `cc` 当链接器，路由器上通常没有可用的 gcc/b
 不会（v1.0.10 起）。升级安装默认走「跳过已安装」：六个都装过时只替换程序与界面，不下载任何运行时，
 你手动 `pip install` / `npm i -g` 的东西也不会被动。确实想全量覆盖时用 `RTENV_FORCE=1`。
 
+**Q：Deno 官方不是只有 glibc 版吗，为什么这里能跑？**
+Deno 官方 Linux 产物（`deno-<arch>-unknown-linux-gnu.zip`）是 glibc 动态链接的，OpenWrt 是 musl，直接执行只会得到
+`not found`。本应用在安装 Deno 时会释放一份约 3.5 MB 的 glibc 兼容层（加载器 + libc/libm/libpthread 等），
+`/usr/bin/deno` 是一个包装脚本，用 `ld.so --library-path` 启动真正的二进制，所以 `deno run / eval / test / fmt / lint`
+与 `fetch`（DNS + TLS）都正常。副作用有两点：`Deno.execPath()` 会显示成加载器路径；`deno compile` 生成的单文件
+仍是 glibc 程序，需带兼容层启动：
+
+```sh
+/opt/dev-env/deno/compat/ld-linux-x86-64.so.2 \
+  --library-path /opt/dev-env/deno/compat ./hello     # aarch64 用 ld-linux-aarch64.so.1
+```
+
+**Q：为什么升级不会自动装 Deno / Bun / LuaJIT？**
+这三个体积大（Deno ≈ 100 MB、Bun ≈ 96 MB）且并非人人需要，升级安装只自动补齐核心六个，
+避免在几十 GB 的小数据盘上突然吃掉 200 MB。要装就打开页面勾选；`RTENV_FORCE=1` 全量重装时才会带上它们。
+
 **Q：为什么 Gitee 镜像里没有 Java / rustc？**
 Gitee Release 单个附件上限 100 MB，Java（133 MB）和 rustc（112 MB / 105 MB）超限，需要分卷或继续走官方源。
 
