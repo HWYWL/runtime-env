@@ -21,6 +21,7 @@ JAVA_KEY=$(rt_pick_key java "$JAVA_LTS" "$JAVA_DEF")
 DENO_KEY=$(rt_pick_key deno "$DENO_VERS" "$DENO_DEF")
 BUN_KEY=$(rt_pick_key bun "$BUN_VERS" "$BUN_DEF")
 LJ_KEY=$(rt_pick_key luajit "$LUAJIT_VERS" "$LUAJIT_DEF")
+PHP_KEY=$(rt_pick_key php "$PHP_VERS" "$PHP_DEF")
 
 eval "PYV=\$PY_VER_$PY_KEY"
 eval "NODEV=\$NODE_VER_$NODE_KEY"
@@ -28,6 +29,7 @@ eval "JAVAV=\$JAVA_VER_$JAVA_KEY"
 eval "DENOV=\$DENO_VER_$DENO_KEY"
 eval "BUNV=\$BUN_VER_$BUN_KEY"
 eval "LJV=\$LUAJIT_VER_$LJ_KEY"
+eval "PHPV=\$PHP_VER_$PHP_KEY"
 
 printf '{"ok":true,"base":"%s","target":"%s","free_mb":%s,"mirror":"%s","mode":"%s","comps":[' \
 	"$DISK" "$TARGET" "$FREE" "$MIRROR" "$MODE"
@@ -60,6 +62,7 @@ emit java   "$TARGET/java"    "$JAVAV"  "Java"
 emit deno   "$TARGET/deno"    "$DENOV"  "Deno"
 emit bun    "$TARGET/bun"     "$BUNV"   "Bun"
 emit luajit "$TARGET/luajit"  "$LJV"    "LuaJIT"
+emit php    "$TARGET/php"     "$PHPV"   "PHP"
 
 # 可选版本清单
 printf '],"sel":{'
@@ -118,6 +121,16 @@ printf ',"luajit":{"def":"%s","sel":"%s","prefix":"","opts":[' "$LUAJIT_DEF" "$L
 f=1
 for k in $LUAJIT_VERS; do
 	eval "v=\$LUAJIT_VER_$k"; eval "sz=\$LUAJIT_SIZE_$k"
+	[ "$f" = 1 ] || printf ','
+	printf '{"v":"%s","ver":"%s","size":%s}' "$k" "$v" "$sz"
+	f=0
+done
+printf ']}'
+
+printf ',"php":{"def":"%s","sel":"%s","prefix":"","opts":[' "$PHP_DEF" "$PHP_KEY"
+f=1
+for k in $PHP_VERS; do
+	eval "v=\$PHP_VER_$k"; eval "sz=\$PHP_SIZE_$k"
 	[ "$f" = 1 ] || printf ','
 	printf '{"v":"%s","ver":"%s","size":%s}' "$k" "$v" "$sz"
 	f=0

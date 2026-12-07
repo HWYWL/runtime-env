@@ -21,7 +21,9 @@ var COMPS = [
 	{ name: 'bun',    title: 'Bun',            size: '',       sel: 'bun',
 		desc: 'musl 原生构建，含 bun / bunx，全局缓存落盘' },
 	{ name: 'luajit', title: 'LuaJIT',         size: '',       sel: 'luajit',
-		desc: '2.1 分支 JIT（OpenWrt 官方构建），二进制内置，无需下载' }
+		desc: '2.1 分支 JIT（OpenWrt 官方构建），二进制内置，无需下载' },
+	{ name: 'php',    title: 'PHP',            size: '',       sel: 'php',
+		desc: '静态 CLI 构建，含 openssl / curl / mbstring / PDO 等常用扩展' }
 ];
 
 return view.extend({
@@ -102,6 +104,7 @@ return view.extend({
 		if (comp === 'deno') return x.ver + tail;
 		if (comp === 'bun') return (parseInt(x.v, 10) / 10).toFixed(1) + '.x（' + x.ver + '）' + tail;
 		if (comp === 'luajit') return 'v' + x.ver + tail;
+		if (comp === 'php') return (x.v.charAt(0) + '.' + x.v.charAt(1)) + '（' + x.ver + '）' + tail;
 		return x.ver + tail;
 	},
 
@@ -272,7 +275,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.15'
+					_('作者') + ' 一叶秋枫　·　v1.0.16'
 				])
 			])
 		]);

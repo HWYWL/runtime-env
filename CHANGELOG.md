@@ -1,5 +1,24 @@
 # 更新日志
 
+## v1.0.16（2026-12-07）
+
+**新增 PHP 运行时，可选 8.2 / 8.3 / 8.4 / 8.5 / 8.6。**
+
+- 8.2–8.5 用 [static-php.dev](https://dl.static-php.dev/static-php-cli/common/) 的**静态 CLI 构建**：
+  单文件、零动态依赖，musl 上直接可跑；装完约 13 MB。四个版本都带常用扩展
+  （openssl / curl / mbstring / gd / PDO / pdo_sqlite / pdo_mysql / pgsql / soap / zip / sodium…）
+- 8.6 上游还没有 musl 静态构建（static-php.dev 与 Alpine 的 edge 仓库目前最高都只到 8.5），
+  因此改用 **Alpine 官方的 musl 原生构建 + 随包依赖库**（php86-rootfs-<arch>.tar.gz，约 13 MB 压缩 / 45 MB 解压），
+  放在 GitHub Release 资产里，安装时下载、解压进 `php/`，用包装脚本设 `LD_LIBRARY_PATH` 指向随包库
+- 目录结构与其它运行时一致：`php/bin/php` 是包装脚本（固定 `PHPRC`，8.6 另设库路径），真实二进制为 `bin/php.real`，
+  `php/etc/php.ini` 由应用生成（memory_limit 256M、Asia/Shanghai、phar 可写），`/usr/bin/php` 项目软链，
+  `/etc/profile.d/runtime-env.sh` 追加 `PATH` 与 `PHPRC`
+- 版本切换、卸载、状态展示、行内下拉框（显示 `8.5（8.5.8）` 这种「主线（具体版本）」）全部接入；
+  「全选」默认包含 PHP，但升级安装的自动补缺仍只覆盖核心六件（PHP 体积大，按需勾选）
+- 实测：OpenWrt 24.10.8（x86_64）与 ImmortalWrt 25.12（aarch64）上 8.5（静态）与 8.6（musl rootfs）均正常，
+  `php -v`、`php -m`、`curl_version()`、`json_encode()` 通过；8.6 ↔ 8.5 互相切换、卸载重装均正常
+- `status.sh` 的 comps 从 9 项扩到 10 项，`header.sh` 的 `ALL_COMPS` 同步；老版本升级上来自动按 10 项校验
+
 ## v1.0.15（2026-12-07）
 
 **修复 25.x 固件上勾选框（复选框）看不见的问题。**

@@ -21,6 +21,7 @@ NODE_KEY=$(rt_pick_key nodejs "$NODE_VERS" "$NODE_DEF")
 DENO_KEY=$(rt_pick_key deno "$DENO_VERS" "$DENO_DEF")
 BUN_KEY=$(rt_pick_key bun "$BUN_VERS" "$BUN_DEF")
 LJ_KEY=$(rt_pick_key luajit "$LUAJIT_VERS" "$LUAJIT_DEF")
+PHP_KEY=$(rt_pick_key php "$PHP_VERS" "$PHP_DEF")
 eval "PY_VER=\$PY_VER_$PY_KEY"
 eval "PY_TAG=\$PY_TAG_$PY_KEY"
 eval "PY_SIZE=\$PY_SIZE_$PY_KEY"
@@ -33,6 +34,8 @@ eval "BUN_VER=\$BUN_VER_$BUN_KEY"
 eval "BUN_SIZE=\$BUN_SIZE_$BUN_KEY"
 eval "LJ_VER=\$LUAJIT_VER_$LJ_KEY"
 eval "LJ_SIZE=\$LUAJIT_SIZE_$LJ_KEY"
+eval "PHP_VER=\$PHP_VER_$PHP_KEY"
+eval "PHP_SIZE=\$PHP_SIZE_$PHP_KEY"
 
 # 已安装组件处理方式：环境变量优先，其次 uci，默认跳过
 RTENV_MODE=$(rt_mode)
@@ -75,6 +78,7 @@ comp_size() {
 		deno) echo "$DENO_SIZE" ;;
 		bun)  echo "$BUN_SIZE" ;;
 		luajit) echo "$LJ_SIZE" ;;
+		php) echo "$PHP_SIZE" ;;
 		*) echo 0 ;;
 	esac
 }
@@ -672,6 +676,116 @@ EOF
 	log "LuaJIT 完成：$dest（$(rt_size "$dest")）"
 }
 
+# ---------------------------------------------------------------- PHP
+# 通用 php.ini（8.2~8.5 的静态构建没有 extension_dir 概念，扩展全编译进二进制）
+php_write_ini() {
+	local dest="$1"
+	mkdir -p "$dest/etc"
+	cat > "$dest/etc/php.ini" << EOF
+; 由「运行时环境」生成：PHP $PHP_VER
+memory_limit = 256M
+date.timezone = Asia/Shanghai
+display_errors = On
+error_reporting = E_ALL & ~E_DEPRECATED & ~E_STRICT
+phar.readonly = Off
+EOF
+}
+
+# php 启动包装脚本：固定 php.ini 位置，8.6 还要带上随包的依赖库
+php_write_wrapper() {
+	local dest="$1" extra="$2"
+	cat > "$dest/bin/php" << EOF
+#!/bin/sh
+# 由「运行时环境」生成
+D="$dest"
+$extra
+PHPRC="\$D/etc"
+export PHPRC
+exec "\$D/bin/php.real" "\$@"
+EOF
+	chmod 755 "$dest/bin/php"
+}
+
+install_php() {
+	step "PHP $PHP_VER"
+	local dest="$TARGET/php" par file urls sha cur force_save
+	if [ -f "$dest/.rtenv-version" ]; then
+		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
+		if [ "$cur" = "$PHP_VER" ]; then
+			rt_skip "$dest" "PHP $PHP_VER" && return 0
+		else
+			log "PHP 当前已装 $cur，将切换为 $PHP_VER（下载成功后才删除旧目录）"
+		fi
+	fi
+	case "$ARCH" in
+		aarch64) par=aarch64 ;;
+		x86_64)  par=x86_64 ;;
+	esac
+	eval "sha=\$PHP_SHA_${PHP_KEY}_$ARCH"
+
+	if [ "$PHP_KEY" = "86" ]; then
+		# 8.6 上游还没有 musl 静态构建，用 Alpine 的 musl 构建 + 随包依赖库
+		file="php86-rootfs-$par.tar.gz"
+		urls=$(rt_urls "$file" \
+			"https://gh-proxy.com/https://github.com/HWYWL/runtime-env/releases/download/$PHP86_ASSET_TAG/$file" \
+			"https://github.com/HWYWL/runtime-env/releases/download/$PHP86_ASSET_TAG/$file")
+		rt_download "$urls" "$RTENV_TMP/php.tar.gz" "$sha" "PHP $PHP_VER ($ARCH musl)"
+	else
+		file="php-$PHP_VER-cli-linux-$par.tar.gz"
+		urls=$(rt_urls "php/$PHP_VER/$file" \
+			"https://gh-proxy.com/https://dl.static-php.dev/static-php-cli/common/$file" \
+			"https://dl.static-php.dev/static-php-cli/common/$file")
+		rt_download "$urls" "$RTENV_TMP/php.tar.gz" "$sha" "PHP $PHP_VER ($ARCH static)"
+	fi
+
+	if [ -d "$dest" ]; then
+		force_save="$RTENV_FORCE"
+		RTENV_FORCE=1
+		rt_wipe "$dest" "PHP"
+		RTENV_FORCE="$force_save"
+	fi
+	mkdir -p "$dest"
+
+	if [ "$PHP_KEY" = "86" ]; then
+		rt_prog extract 0 "解压 PHP 8.6 与依赖库（约 45 MB）"
+		tar -xzf "$RTENV_TMP/php.tar.gz" -C "$dest" || die "解压失败：php86-rootfs"
+		[ -x "$dest/php/bin/php86" ] || die "PHP 压缩包结构异常"
+		mkdir -p "$dest/bin" "$dest/lib"
+		mv "$dest/php/bin/php86" "$dest/bin/php.real"
+		# 归档里是 php/ 与 php86.ini.in：库与扩展挪到 dest 下，路径更整齐
+		mv "$dest/php/lib"/* "$dest/lib/"
+		rmdir "$dest/php/lib" "$dest/php/bin" "$dest/php" 2>/dev/null
+		chmod 755 "$dest/bin/php.real"
+		rt_prog config 0 "写入 php.ini（含扩展清单）"
+		mkdir -p "$dest/etc"
+		sed "s|@DEST@|$dest|g" "$dest/php86.ini.in" > "$dest/etc/php.ini"
+		rm -f "$dest/php86.ini.in"
+		php_write_wrapper "$dest" 'LD_LIBRARY_PATH="$D/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH'
+	else
+		rt_prog extract 0 "解压 PHP 静态可执行文件"
+		mkdir -p "$dest/bin"
+		tar -xzf "$RTENV_TMP/php.tar.gz" -C "$dest/bin" || die "解压失败：php.tar.gz"
+		[ -f "$dest/bin/php" ] || die "PHP 压缩包结构异常"
+		mv "$dest/bin/php" "$dest/bin/php.real"
+		chmod 755 "$dest/bin/php.real"
+		php_write_ini "$dest"
+		php_write_wrapper "$dest" ''
+	fi
+	rm -f "$RTENV_TMP/php.tar.gz"
+
+	rt_prog config 0 "自检：php -v"
+	"$dest/bin/php" -r 'echo PHP_VERSION, PHP_EOL;' >/dev/null 2>&1 \
+		|| warn "php 自检未通过（可稍后手动运行 php -v 查看）"
+
+	rt_prog link 0 "建立 php 命令软链"
+	rt_link "$dest/bin/php" php
+
+	rt_mark "$dest" "$PHP_VER"
+	rt_prog done 100 "PHP $PHP_VER 安装完成（$(rt_size "$dest")）"
+	log "PHP 完成：$dest（$(rt_size "$dest")）"
+}
+
 # ---------------------------------------------------------------- 收尾
 write_state() {
 	local disk
@@ -715,6 +829,7 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 			deno)   install_deno ;;
 			bun)    install_bun ;;
 			luajit) install_luajit ;;
+			php)    install_php ;;
 			*) warn "未知组件：$c"; exit 1 ;;
 		esac
 	) || {
@@ -778,6 +893,9 @@ ensure_links() {
 	fi
 	if [ -f "$d/luajit/.rtenv-version" ]; then
 		[ -e /usr/bin/luajit ] || rt_link "$d/luajit/bin/luajit" luajit
+	fi
+	if [ -f "$d/php/.rtenv-version" ]; then
+		[ -e /usr/bin/php ] || rt_link "$d/php/bin/php" php
 	fi
 	install_cc_shim
 }

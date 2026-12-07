@@ -56,6 +56,10 @@ case "$COMP" in
 		rm -rf "$TARGET/luajit"
 		rm -f /usr/bin/luajit
 		;;
+	php)
+		rm -rf "$TARGET/php"
+		rm -f /usr/bin/php
+		;;
 	*)
 		die "未知组件：$COMP"
 		;;

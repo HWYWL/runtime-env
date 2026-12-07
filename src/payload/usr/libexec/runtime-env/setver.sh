@@ -20,6 +20,7 @@ case "$C" in
 	deno)   LIST="$DENO_VERS"; KEY=deno_ver ;;
 	bun)    LIST="$BUN_VERS";  KEY=bun_ver ;;
 	luajit) LIST="$LUAJIT_VERS"; KEY=luajit_ver ;;
+	php)    LIST="$PHP_VERS";  KEY=php_ver ;;
 	*) echo "{\"ok\":false,\"msg\":\"不支持的组件：$C\"}"; exit 0 ;;
 esac
 
@@ -43,6 +44,7 @@ case "$C" in
 	deno)   eval "VER=\$DENO_VER_$V"; eval "SZ=\$DENO_SIZE_$V" ;;
 	bun)    eval "VER=\$BUN_VER_$V"; eval "SZ=\$BUN_SIZE_$V" ;;
 	luajit) eval "VER=\$LUAJIT_VER_$V"; eval "SZ=\$LUAJIT_SIZE_$V" ;;
+	php)    eval "VER=\$PHP_VER_$V"; eval "SZ=\$PHP_SIZE_$V" ;;
 esac
 
 printf '{"ok":true,"comp":"%s","v":"%s","ver":"%s","size":%s}\n' "$C" "$V" "$VER" "$SZ"

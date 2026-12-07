@@ -135,6 +135,7 @@ rt_comp_ver() {
 		deno)   env=RTENV_DENO_VER;   var=deno_ver ;;
 		bun)    env=RTENV_BUN_VER;    var=bun_ver ;;
 		luajit) env=RTENV_LUAJIT_VER; var=luajit_ver ;;
+		php)    env=RTENV_PHP_VER;    var=php_ver ;;
 		*) return 1 ;;
 	esac
 	eval "e=\$$env"
@@ -517,6 +518,7 @@ rt_sync_profile() {
 	[ -d "$TARGET/deno/bin" ]   && p="$TARGET/deno/bin:$p"
 	[ -d "$TARGET/bun/bin" ]    && p="$TARGET/bun/bin:$p"
 	[ -d "$TARGET/luajit/bin" ] && p="$TARGET/luajit/bin:$p"
+	[ -d "$TARGET/php/bin" ]    && p="$TARGET/php/bin:$p"
 	[ -x "$TARGET/zig/zig" ]    && p="$TARGET/zig:$p"
 
 	{
@@ -535,6 +537,7 @@ rt_sync_profile() {
 		[ -x "$TARGET/zig/zig" ] && echo "export ZIG_GLOBAL_CACHE_DIR=\"$TARGET/zig-cache/global-cache\""
 		[ -d "$TARGET/deno" ] && echo "export DENO_DIR=\"$TARGET/deno/cache\""
 		[ -d "$TARGET/bun" ] && echo "export BUN_INSTALL=\"$TARGET/bun\""
+		[ -d "$TARGET/php/etc" ] && echo "export PHPRC=\"$TARGET/php/etc\""
 	} > /etc/profile.d/runtime-env.sh
 	chmod 644 /etc/profile.d/runtime-env.sh
 }

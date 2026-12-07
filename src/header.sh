@@ -16,7 +16,7 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.15
+VER=1.0.16
 echo "=============================================="
 echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
@@ -97,10 +97,10 @@ uci -q set runtime_env.@runtime_env[0].path="$DISK"
 uci -q set runtime_env.@runtime_env[0].target="$TARGET"
 uci -q commit runtime_env 2>/dev/null || true
 
-# 九个运行时的全集（status.sh 的 comps 数组恒为 9 项，用于校验解析结果）
-ALL_COMPS="python,nodejs,go,rust,zig,java,deno,bun,luajit"
+# 十个运行时的全集（status.sh 的 comps 数组恒为 10 项，用于校验解析结果）
+ALL_COMPS="python,nodejs,go,rust,zig,java,deno,bun,luajit,php"
 # 升级安装时自动补缺只覆盖这套核心运行时；
-# Deno / Bun / LuaJIT 体积大且按需，升级时不擅自下载，由页面勾选安装
+# Deno / Bun / LuaJIT / PHP 体积大且按需，升级时不擅自下载，由页面勾选安装
 AUTO_COMPS="python,nodejs,go,rust,zig,java"
 
 # 还没装上的组件（status.sh 的 comps 数组里 installed=false 的项）
@@ -112,7 +112,7 @@ missing_comps() {
 	names=$(printf '%s' "$out" | sed 's/},{/}\
 {/g' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
 	n=$(printf '%s\n' "$names" | grep -c .)
-	[ "$n" = 9 ] || { echo "$ALL_COMPS"; return; }
+	[ "$n" = 10 ] || { echo "$ALL_COMPS"; return; }
 	printf '%s' "$out" | sed 's/},{/}\
 {/g' | grep '"installed":false' \
 		| sed -n 's/.*"name":"\([^"]*\)".*/\1/p' \
