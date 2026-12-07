@@ -15,15 +15,24 @@ ARCH=$(rt_arch)
 RTENV_TARGET="$TARGET"
 export RTENV_TARGET
 
-# 界面所选版本：python / nodejs（Java 在 install_java 里单独解析）
+# 界面所选版本：python / nodejs / deno / bun / luajit（Java 在 install_java 里单独解析）
 PY_KEY=$(rt_pick_key python "$PY_VERS" "$PY_DEF")
 NODE_KEY=$(rt_pick_key nodejs "$NODE_VERS" "$NODE_DEF")
+DENO_KEY=$(rt_pick_key deno "$DENO_VERS" "$DENO_DEF")
+BUN_KEY=$(rt_pick_key bun "$BUN_VERS" "$BUN_DEF")
+LJ_KEY=$(rt_pick_key luajit "$LUAJIT_VERS" "$LUAJIT_DEF")
 eval "PY_VER=\$PY_VER_$PY_KEY"
 eval "PY_TAG=\$PY_TAG_$PY_KEY"
 eval "PY_SIZE=\$PY_SIZE_$PY_KEY"
 PY_MM=$(printf '%s' "$PY_VER" | cut -d. -f1,2)
 eval "NODE_VER=\$NODE_VER_$NODE_KEY"
 eval "NODE_SIZE=\$NODE_SIZE_$NODE_KEY"
+eval "DENO_VER=\$DENO_VER_$DENO_KEY"
+eval "DENO_SIZE=\$DENO_SIZE_$DENO_KEY"
+eval "BUN_VER=\$BUN_VER_$BUN_KEY"
+eval "BUN_SIZE=\$BUN_SIZE_$BUN_KEY"
+eval "LJ_VER=\$LUAJIT_VER_$LJ_KEY"
+eval "LJ_SIZE=\$LUAJIT_SIZE_$LJ_KEY"
 
 # 已安装组件处理方式：环境变量优先，其次 uci，默认跳过
 RTENV_MODE=$(rt_mode)
@@ -63,6 +72,9 @@ comp_size() {
 		rust) echo "$SIZE_rust" ;;
 		zig) echo "$SIZE_zig" ;;
 		java) echo "$SIZE_java" ;;
+		deno) echo "$DENO_SIZE" ;;
+		bun)  echo "$BUN_SIZE" ;;
+		luajit) echo "$LJ_SIZE" ;;
 		*) echo 0 ;;
 	esac
 }
@@ -492,6 +504,174 @@ install_java() {
 	log "Java 完成：$dest（$(rt_size "$dest")，JDK $jv LTS / $jver）"
 }
 
+# ---------------------------------------------------------------- Deno
+# Deno 官方 Linux 产物动态链接 glibc，而 OpenWrt 只有 musl：
+# 这里随包释放一份 glibc 兼容层（payload 内置 assets/glibc-<arch>.tar.gz），
+# 用自带加载器 --library-path 启动，deno 的 TS / fetch / TLS 都实测可用
+install_deno() {
+	step "Deno $DENO_VER"
+	local dest="$TARGET/deno" darch file urls sha cur force_save
+	if [ -f "$dest/.rtenv-version" ]; then
+		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
+		if [ "$cur" = "$DENO_VER" ]; then
+			rt_skip "$dest" "Deno $DENO_VER" && return 0
+		else
+			log "Deno 当前已装 $cur，将切换为 $DENO_VER（下载成功后才删除旧目录）"
+		fi
+	fi
+	case "$ARCH" in
+		aarch64) darch=aarch64 ;;
+		x86_64)  darch=x86_64 ;;
+	esac
+	file="deno-$darch-unknown-linux-gnu.zip"
+	eval "sha=\$DENO_SHA_${DENO_KEY}_$ARCH"
+	urls=$(rt_urls "deno/v$DENO_VER/$file" \
+		"https://gh-proxy.com/https://github.com/denoland/deno/releases/download/v$DENO_VER/$file" \
+		"https://github.com/denoland/deno/releases/download/v$DENO_VER/$file")
+
+	rt_download "$urls" "$RTENV_TMP/deno.zip" "$sha" "Deno $DENO_VER ($ARCH)"
+
+	if [ -d "$dest" ]; then
+		force_save="$RTENV_FORCE"
+		RTENV_FORCE=1
+		rt_wipe "$dest" "Deno"
+		RTENV_FORCE="$force_save"
+	fi
+
+	rt_prog extract 0 "解压 deno 可执行文件"
+	mkdir -p "$dest/bin" "$dest/compat"
+	rm -rf "$RTENV_TMP/dz"
+	rt_unzip "$RTENV_TMP/deno.zip" "$RTENV_TMP/dz" || die "解压失败：deno.zip（缺少 unzip）"
+	[ -f "$RTENV_TMP/dz/deno" ] || die "deno 压缩包结构异常"
+	cp "$RTENV_TMP/dz/deno" "$dest/bin/deno.bin"
+	chmod 755 "$dest/bin/deno.bin"
+	rm -rf "$RTENV_TMP/dz" "$RTENV_TMP/deno.zip"
+
+	rt_prog extract 0 "释放 glibc 兼容层"
+	rt_release_glibc "$dest/compat"
+
+	rt_prog config 0 "生成 deno 启动包装脚本"
+	cat > "$dest/bin/deno" << EOF
+#!/bin/sh
+# 由「运行时环境」生成：用内置 glibc 加载器启动 deno（OpenWrt 为 musl）
+D="$dest"
+L=\$(ls "\$D"/compat/ld-linux*.so.* 2>/dev/null | head -n 1)
+[ -n "\$L" ] || { echo "deno: 缺少 glibc 兼容层（\$D/compat）" >&2; exit 1; }
+[ -n "\$DENO_DIR" ] || DENO_DIR="\$D/cache"
+export DENO_DIR
+mkdir -p "\$DENO_DIR" 2>/dev/null
+exec "\$L" --library-path "\$D/compat" "\$D/bin/deno.bin" "\$@"
+EOF
+	chmod 755 "$dest/bin/deno"
+
+	rt_prog link 0 "建立 deno 命令软链"
+	rt_link "$dest/bin/deno" deno
+
+	rt_mark "$dest" "$DENO_VER"
+	rt_prog done 100 "Deno $DENO_VER 安装完成（$(rt_size "$dest")）"
+	log "Deno 完成：$dest（$(rt_size "$dest")）"
+}
+
+# ---------------------------------------------------------------- Bun
+# 官方提供 musl 原生构建，无需兼容层
+install_bun() {
+	step "Bun $BUN_VER"
+	local dest="$TARGET/bun" barch file urls sha cur force_save bin
+	if [ -f "$dest/.rtenv-version" ]; then
+		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
+		if [ "$cur" = "$BUN_VER" ]; then
+			rt_skip "$dest" "Bun $BUN_VER" && return 0
+		else
+			log "Bun 当前已装 $cur，将切换为 $BUN_VER（下载成功后才删除旧目录）"
+		fi
+	fi
+	case "$ARCH" in
+		aarch64) barch=aarch64 ;;
+		x86_64)  barch=x64 ;;
+	esac
+	file="bun-linux-$barch-musl.zip"
+	eval "sha=\$BUN_SHA_${BUN_KEY}_$ARCH"
+	# Bun 的 release tag 带 bun- 前缀（bun-v1.4.5），BUN_VER 里只存 v1.4.5
+	urls=$(rt_urls "bun/$BUN_VER/$file" \
+		"https://gh-proxy.com/https://github.com/oven-sh/bun/releases/download/bun-$BUN_VER/$file" \
+		"https://github.com/oven-sh/bun/releases/download/bun-$BUN_VER/$file")
+
+	rt_download "$urls" "$RTENV_TMP/bun.zip" "$sha" "Bun $BUN_VER ($ARCH musl)"
+
+	if [ -d "$dest" ]; then
+		force_save="$RTENV_FORCE"
+		RTENV_FORCE=1
+		rt_wipe "$dest" "Bun"
+		RTENV_FORCE="$force_save"
+	fi
+
+	rt_prog extract 0 "解压 bun 可执行文件"
+	mkdir -p "$dest/bin"
+	rm -rf "$RTENV_TMP/bz"
+	rt_unzip "$RTENV_TMP/bun.zip" "$RTENV_TMP/bz" || die "解压失败：bun.zip（缺少 unzip）"
+	bin=$(ls "$RTENV_TMP"/bz/*/bun 2>/dev/null | head -n 1)
+	[ -n "$bin" ] || bin=$(ls "$RTENV_TMP"/bz/bun 2>/dev/null | head -n 1)
+	[ -f "$bin" ] || die "bun 压缩包结构异常"
+	cp "$bin" "$dest/bin/bun"
+	chmod 755 "$dest/bin/bun"
+	rm -rf "$RTENV_TMP/bz" "$RTENV_TMP/bun.zip"
+
+	rt_prog link 0 "建立 bun / bunx 命令软链"
+	rt_link "$dest/bin/bun" bun
+	rt_link "$dest/bin/bun" bunx
+
+	rt_mark "$dest" "$BUN_VER"
+	rt_prog done 100 "Bun $BUN_VER 安装完成（$(rt_size "$dest")）"
+	log "Bun 完成：$dest（$(rt_size "$dest")）"
+}
+
+# ---------------------------------------------------------------- LuaJIT
+# 二进制取自 OpenWrt 官方 feed 的 LuaJIT 2.1（musl 原生），随包内置无需下载；
+# luajit 动态依赖 libluajit-5.1.so.2，用包装脚本带上本地库路径
+install_luajit() {
+	step "LuaJIT $LJ_VER"
+	local dest="$TARGET/luajit" cur force_save
+	if [ -f "$dest/.rtenv-version" ]; then
+		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
+		if [ "$cur" = "$LJ_VER" ]; then
+			rt_skip "$dest" "LuaJIT $LJ_VER" && return 0
+		else
+			log "LuaJIT 当前已装 $cur，将切换为 $LJ_VER"
+		fi
+	fi
+
+	if [ -d "$dest" ]; then
+		force_save="$RTENV_FORCE"
+		RTENV_FORCE=1
+		rt_wipe "$dest" "LuaJIT"
+		RTENV_FORCE="$force_save"
+	fi
+
+	rt_prog extract 0 "释放 LuaJIT（内置包）"
+	mkdir -p "$dest/bin" "$dest/lib"
+	tar -xzf "$RTENV_BASE/assets/luajit-$ARCH.tar.gz" -C "$dest" \
+		|| die "缺少 LuaJIT 内置包（$RTENV_BASE/assets/luajit-$ARCH.tar.gz）"
+	chmod 755 "$dest/bin/luajit.real" "$dest/lib/libluajit-5.1.so.2" 2>/dev/null
+
+	rt_prog config 0 "生成 luajit 启动包装脚本"
+	cat > "$dest/bin/luajit" << EOF
+#!/bin/sh
+# 由「运行时环境」生成：带上自带的 libluajit
+D="$dest"
+LD_LIBRARY_PATH="\$D/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH
+exec "\$D/bin/luajit.real" "\$@"
+EOF
+	chmod 755 "$dest/bin/luajit"
+
+	rt_prog link 0 "建立 luajit 命令软链"
+	rt_link "$dest/bin/luajit" luajit
+
+	rt_mark "$dest" "$LJ_VER"
+	rt_prog done 100 "LuaJIT $LJ_VER 安装完成（$(rt_size "$dest")）"
+	log "LuaJIT 完成：$dest（$(rt_size "$dest")）"
+}
+
 # ---------------------------------------------------------------- 收尾
 write_state() {
 	local disk
@@ -532,6 +712,9 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 			rust)   install_rust ;;
 			zig)    install_zig ;;
 			java)   install_java ;;
+			deno)   install_deno ;;
+			bun)    install_bun ;;
+			luajit) install_luajit ;;
 			*) warn "未知组件：$c"; exit 1 ;;
 		esac
 	) || {
@@ -585,6 +768,16 @@ ensure_links() {
 		for b in java javac jar jshell keytool jlink; do
 			[ -e "/usr/bin/$b" ] || { [ -e "$d/java/bin/$b" ] && rt_link "$d/java/bin/$b" "$b"; }
 		done
+	fi
+	if [ -f "$d/deno/.rtenv-version" ]; then
+		[ -e /usr/bin/deno ] || rt_link "$d/deno/bin/deno" deno
+	fi
+	if [ -f "$d/bun/.rtenv-version" ]; then
+		[ -e /usr/bin/bun ]  || rt_link "$d/bun/bin/bun" bun
+		[ -e /usr/bin/bunx ] || rt_link "$d/bun/bin/bun" bunx
+	fi
+	if [ -f "$d/luajit/.rtenv-version" ]; then
+		[ -e /usr/bin/luajit ] || rt_link "$d/luajit/bin/luajit" luajit
 	fi
 	install_cc_shim
 }

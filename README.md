@@ -3,7 +3,7 @@
 [![Release](https://img.shields.io/github/v/release/HWYWL/runtime-env?color=2ea043)](https://github.com/HWYWL/runtime-env/releases)
 [![License](https://img.shields.io/github/license/HWYWL/runtime-env?color=blue)](LICENSE)
 
-面向 **OpenWrt 24.10+ / 25.x** 的 iStore 应用。一键把 Python、Node.js、Go、Rust、Zig、Java 安装到你指定的磁盘，
+面向 **OpenWrt 24.10+ / 25.x** 的 iStore 应用。一键把 Python、Node.js、Go、Rust、Zig、Java、Deno、Bun、LuaJIT 安装到你指定的磁盘，
 自动完成国内镜像、缓存目录、PATH 和编译器配置，装完即可用 —— 不需要交叉编译，不需要手工解压。
 
 ![应用页面](docs/screenshots/rtenv-final.png)
@@ -20,10 +20,13 @@
 <sub>Python / Node.js / Java 都可以在行内下拉框里切换版本，选中的版本与当前已装不一致时会提示替换：
 [docs/screenshots/rtenv-versions.png](docs/screenshots/rtenv-versions.png)。</sub>
 
+<sub>v1.0.13 起新增 Deno（2.8 / 2.9）、Bun（1.4.x）、LuaJIT（2.1），同样支持行内选版本：
+[docs/screenshots/rtenv-denobun.png](docs/screenshots/rtenv-denobun.png)。</sub>
+
 ## 为什么需要它
 
 路由器上的 OpenWrt 是 **musl libc** 环境，官方发布的 Python / Node / Java 二进制几乎都是 glibc 版，直接拿过来跑不起来；
-而系统分区（overlay）通常只有几十到几百 MB，六个运行时全装进去能把路由器的系统分区撑爆。
+而系统分区（overlay）通常只有几十到几百 MB，九个运行时全装进去能把路由器的系统分区撑爆。
 
 这个应用解决三件事：
 
@@ -36,8 +39,8 @@
 
 | 能力 | 说明 |
 |---|---|
-| 六运行时 | Python / Node.js / Go / Rust / Zig / Java，可任意勾选，「全选 / 全不选」一键切换 |
-| 版本可选 | Python 可选 3.11 / 3.12 / 3.13 / 3.14 / 3.15，Node.js 可选 22 / 24 / 26 三条 LTS 主线，Java 可选 JDK 8 / 11 / 17 / 21 / 25；均为两个架构的 musl 原生构建，切换后重装自动替换旧版本 |
+| 九运行时 | Python / Node.js / Go / Rust / Zig / Java / Deno / Bun / LuaJIT，可任意勾选，「全选 / 全不选」一键切换 |
+| 版本可选 | Python 可选 3.11 / 3.12 / 3.13 / 3.14 / 3.15，Node.js 可选 22 / 24 / 26 三条 LTS 主线，Java 可选 JDK 8 / 11 / 17 / 21 / 25，Deno 可选 2.8 / 2.9 线，Bun 取 1.4.x 稳定线，LuaJIT 为 2.1；切换后重装自动替换旧版本 |
 | 实时进度 | 每个运行时行内一条进度条 + 当前动作（下载 xx/共 xx MB、解压、校验、配置…），顶部另有整体进度条 |
 | 随时停止 | 运行中可点「停止安装」，连同子进程一起结束；已装完的保留，再点开始即续装 |
 | 失败可见 | 组件失败标红并提示重试；已完成/等待中的组件分别用绿条与灰条区分 |
@@ -46,7 +49,7 @@
 | 镜像优先 | 每个组件内置多个下载源，逐个尝试，SHA256 校验通过才采用 |
 | 自定义镜像 | 填一个镜像根地址（Gitee / 自建 NAS / 本地 HTTP），优先从它下载，失败自动回退 |
 | 升级策略 | 已安装时可单选「跳过」或「覆盖重装」，覆盖会先清空该组件目录再装；按钮旁实时显示当前策略 |
-| 升级不误删 | 升级安装默认只补缺失组件，六个都装过时一个字节都不下载 |
+| 升级不误删 | 升级安装默认只补缺失的核心组件，六个都装过时一个字节都不下载（Deno / Bun / LuaJIT 体积大，按需安装） |
 | 幂等 | 已装组件自动跳过；`RTENV_FORCE=1` 可强制重装 |
 | 可单独卸载 | 每个运行时独立卸载，应用卸载后运行时仍可用 |
 
@@ -60,6 +63,9 @@
 | Rust | stable（rustup minimal，musl + `rust-lld`） | ≈810 MB | ✅ | ✅ |
 | Zig | 0.17.1（官方） | ≈475 MB | ✅ | ✅ |
 | Java | 可选 JDK 8 / 11 / 17 / 21 / 25 LTS（Azul Zulu / Temurin, musl） | 260–500 MB | ✅ | ✅ |
+| Deno | 可选 2.8.3 / 2.9.8（官方 gnu 构建 + 内置 glibc 兼容层） | 85–106 MB | ✅ | ✅ |
+| Bun | 1.4.x 稳定线（v1.4.5，官方 musl 构建） | ≈96 MB | ✅ | ✅ |
+| LuaJIT | 2.1.0-beta3（OpenWrt 官方 feed 构建，二进制内置） | ≈0.5 MB | ✅ | ✅ |
 
 系统要求：root 权限、≥512 MB 内存、目标磁盘 ≥ 预计体积 + 10%。
 
@@ -102,28 +108,28 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.12.run
-chmod +x runtime-env-1.0.12.run
-./runtime-env-1.0.12.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.13.run
+chmod +x runtime-env-1.0.13.run
+./runtime-env-1.0.13.run
 ```
 
 装完会自动补装缺失的运行时。**升级时六个都装过就只换程序与界面，不下载任何运行时**（已装的不会被删）。
 如果只想先装界面、什么都别下载：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.12.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.13.run
 ```
 
 需要像以前一样全量覆盖重装（删旧目录再下）：
 
 ```sh
-RTENV_FORCE=1 ./runtime-env-1.0.12.run
+RTENV_FORCE=1 ./runtime-env-1.0.13.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.12.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.13.run
 ```
 
 ## 使用
@@ -132,13 +138,13 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.12.run
 
 1. 「安装位置」选择磁盘 —— 默认已选剩余空间最多的分区；
 2. 勾选需要的运行时（默认全选）——标题右侧的「全选 / 全不选」可一键切换；
-   Python / Node.js / Java 行右侧的下拉框可选具体版本（Python 3.11–3.15、Node 22/24/26 LTS、JDK 8/11/17/21/25），
-   选择与已装版本不同时，再次安装会自动替换旧版本目录；
+   Python / Node.js / Java / Deno / Bun / LuaJIT 行右侧的下拉框可选具体版本（Python 3.11–3.15、Node 22/24/26 LTS、
+   JDK 8/11/17/21/25、Deno 2.8/2.9、Bun 1.4.x、LuaJIT 2.1），选择与已装版本不同时，再次安装会自动替换旧版本目录；
 3. 「已安装组件处理」选 **跳过**（默认）或 **覆盖重装** —— 覆盖会先删除该组件目录，再重新下载；
 4. 点「开始安装」：
    每个运行时行内会出现进度条，并实时显示当前动作（`下载 Python 3.13.18 · 35 / 160 MB · 2.1 MB/s`、
    `校验 SHA256`、`解压 py.tar.gz`、`写入 pip 镜像配置`…）；顶部另有一条整体进度条，
-   显示「第 3 / 6 个 · 45%」。失败的行会标红并提示重试；
+   显示「第 3 / 9 个 · 45%」。失败的行会标红并提示重试；
    中途想停就点旁边的「停止安装」，已装完的组件保留，未完成的再点「开始安装」即可续装；
 5. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
 
@@ -157,7 +163,10 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.12.run
 ├── go/  go-path/    Go + GOPATH/GOCACHE（GOPROXY=goproxy.cn）
 ├── rustup/ cargo/   Rust 工具链 + cargo（rsproxy 源，链接器 rust-lld）
 ├── zig/ zig-cache/  Zig + 全局缓存目录
-└── java/            OpenJDK LTS（版本由界面下拉框决定）
+├── java/            OpenJDK LTS（版本由界面下拉框决定）
+├── deno/            Deno（含 compat/ 内置 glibc 兼容层，cache/ 为 DENO_DIR）
+├── bun/             Bun + bunx（BUN_INSTALL 指向此目录）
+└── luajit/          LuaJIT 2.1 + libluajit（自带库路径，无需系统装）
 ```
 
 ## 下载源
@@ -171,6 +180,9 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.12.run
 | Zig | ziglang.org |
 | Java 21 / 25 | GitHub Releases（adoptium/temurin*-binaries, alpine/musl）→ gh-proxy |
 | Java 8 / 11 / 17 | cdn.azul.com（Zulu musl，唯一提供 aarch64 构建的来源） |
+| Deno | 自建镜像 `/deno/v<版本>/` → gh-proxy → GitHub Releases（denoland/deno） |
+| Bun | 自建镜像 `/bun/<版本>/` → gh-proxy → GitHub Releases（oven-sh/bun，musl 包） |
+| LuaJIT | 无下载：二进制随应用内置（取 OpenWrt 官方 feed 的 LuaJIT 2.1 构建） |
 
 所有包都用内置 SHA256 校验（见 `src/payload/usr/libexec/runtime-env/versions.conf`），校验不通过会自动换下一个源，
 所以镜像地址填错也不会装出坏包。
@@ -178,10 +190,12 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.12.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.12
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.13
 ```
 
-镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`。
+镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`；
+Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linux-gnu.zip`、
+`bun/v1.4.5/bun-linux-x64-musl.zip`。
 也可以直接写 `uci runtime_env.@runtime_env[0].mirror='http://192.168.1.10:8899'`。
 
 ![自定义下载源](docs/screenshots/rtenv-mirror.png)
@@ -192,7 +206,7 @@ https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.12
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.12.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.13.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，

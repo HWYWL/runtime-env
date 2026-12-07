@@ -1,5 +1,25 @@
 # 更新日志
 
+## v1.0.13（2026-12-07）
+
+**新增三个运行时：Deno、Bun、LuaJIT。**
+
+- **Deno**：可选 2.8 线（2.8.3）/ 2.9 线（2.9.8），默认 2.9.8
+  - Deno 官方只发 glibc 动态链接的包（`deno-<arch>-unknown-linux-gnu.zip`），OpenWrt 是 musl，
+    直接跑会 `ash: not found`（缺 `/lib64/ld-linux-x86-64.so.2`）
+  - 安装时随包释放一份 **glibc 兼容层**（加载器 + libc/libm/libpthread/libdl/librt/libgcc_s/nss_dns/nss_files），
+    由 `ld.so --library-path` 启动；实测 TypeScript 编译执行、`fetch`（DNS + TLS）在 aarch64 / x86_64 上均正常
+  - 兼容层压缩后约 1.6 MB（解开 3.5 MB），两个版本共用，落在 `<目标目录>/deno/compat`
+- **Bun**：1.4.x 稳定线（当前 v1.4.5），官方有 musl 原生构建，`bun` 与 `bunx` 装完即用
+- **LuaJIT**：2.1.0-beta3（取 OpenWrt 官方 feed 的构建，musl 原生），约 0.5 MB；二进制随应用内置，安装时不产生下载
+- OpenWrt 精简镜像普遍不带 `unzip`，而 Deno / Bun 只发 zip：应用内置一份 InfoZIP `unzip`（双架构各 ~150 KB），
+  系统已有 unzip 时优先用系统的
+- `status.sh` 的 `comps` 由 6 项扩到 9 项，`sel` 新增 `deno / bun / luajit`；页面沿用通用行渲染，没有为新组件写特例
+- 升级 `.run` 的自动补缺只覆盖核心六个（Python / Node.js / Go / Rust / Zig / Java）：
+  Deno / Bun / LuaJIT 体积大且按需，升级时不会擅自下载，由页面勾选安装；`RTENV_FORCE=1` 才会全量（含这三个）
+- 修正 `missing_comps` 的筛选：组件列表是逗号分隔，早先按空格匹配会让「只补缺失」永远返回空
+- 卸载脚本同步支持 `deno / bun / luajit`
+
 ## v1.0.12（2026-12-07）
 
 **Python 与 Node.js 也能选版本了。**

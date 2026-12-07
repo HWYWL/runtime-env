@@ -16,7 +16,7 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.12
+VER=1.0.13
 echo "=============================================="
 echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
@@ -97,7 +97,11 @@ uci -q set runtime_env.@runtime_env[0].path="$DISK"
 uci -q set runtime_env.@runtime_env[0].target="$TARGET"
 uci -q commit runtime_env 2>/dev/null || true
 
-ALL_COMPS="python,nodejs,go,rust,zig,java"
+# 九个运行时的全集（status.sh 的 comps 数组恒为 9 项，用于校验解析结果）
+ALL_COMPS="python,nodejs,go,rust,zig,java,deno,bun,luajit"
+# 升级安装时自动补缺只覆盖这套核心运行时；
+# Deno / Bun / LuaJIT 体积大且按需，升级时不擅自下载，由页面勾选安装
+AUTO_COMPS="python,nodejs,go,rust,zig,java"
 
 # 还没装上的组件（status.sh 的 comps 数组里 installed=false 的项）
 # status.sh 万一取不到结果，按「全都没装」处理，宁可多下也不漏装
@@ -108,10 +112,15 @@ missing_comps() {
 	names=$(printf '%s' "$out" | sed 's/},{/}\
 {/g' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
 	n=$(printf '%s\n' "$names" | grep -c .)
-	[ "$n" = 6 ] || { echo "$ALL_COMPS"; return; }
+	[ "$n" = 9 ] || { echo "$ALL_COMPS"; return; }
 	printf '%s' "$out" | sed 's/},{/}\
 {/g' | grep '"installed":false' \
-		| sed -n 's/.*"name":"\([^"]*\)".*/\1/p' | tr '\n' ',' | sed 's/,$//'
+		| sed -n 's/.*"name":"\([^"]*\)".*/\1/p' \
+		| while read -r c; do
+			case ",$AUTO_COMPS," in
+				*",$c,"*) printf '%s,' "$c" ;;
+			esac
+		done | tr -d '\n' | sed 's/,$//'
 }
 
 # 升级不改动已装运行时：默认 skip，只有 RTENV_FORCE=1 才全量覆盖
@@ -130,8 +139,9 @@ if [ -f /etc/config/runtime_env ]; then
 fi
 
 if [ "$AUTO_MODE" = "skip" ] && [ -z "$COMPS" ]; then
-	echo "六个运行时均已安装，本次仅升级程序与界面，未下载任何运行时。"
-	echo "  需要全量覆盖重装时： RTENV_FORCE=1 ./$(basename "$0")"
+	echo "核心运行时（Python / Node.js / Go / Rust / Zig / Java）均已安装，本次仅升级程序与界面。"
+	echo "  Deno / Bun / LuaJIT 为按需安装：打开页面勾选后再点「开始安装」。"
+	echo "  需要全量覆盖重装（含 Deno / Bun / LuaJIT）时： RTENV_FORCE=1 ./$(basename "$0")"
 	echo ""
 	exit 0
 fi

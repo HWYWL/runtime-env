@@ -44,6 +44,18 @@ case "$COMP" in
 		rm -f /usr/bin/java /usr/bin/javac /usr/bin/jar /usr/bin/jshell \
 			/usr/bin/keytool /usr/bin/javadoc /usr/bin/jlink
 		;;
+	deno)
+		rm -rf "$TARGET/deno"
+		rm -f /usr/bin/deno
+		;;
+	bun)
+		rm -rf "$TARGET/bun"
+		rm -f /usr/bin/bun /usr/bin/bunx
+		;;
+	luajit)
+		rm -rf "$TARGET/luajit"
+		rm -f /usr/bin/luajit
+		;;
 	*)
 		die "未知组件：$COMP"
 		;;

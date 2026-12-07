@@ -15,7 +15,13 @@ var COMPS = [
 	{ name: 'go',     title: 'Go',            ver: '1.27.4',  size: '277 MB', desc: 'GOPATH 与编译缓存落盘，已配 goproxy.cn' },
 	{ name: 'rust',   title: 'Rust',          ver: 'stable',  size: '810 MB', desc: 'rustup + musl 工具链，自包含链接器' },
 	{ name: 'zig',    title: 'Zig',           ver: '0.17.1',  size: '475 MB', desc: '自带 C 编译器，可替代 gcc' },
-	{ name: 'java',   title: 'Java',          size: '',       desc: '', sel: 'java' }
+	{ name: 'java',   title: 'Java',          size: '',       desc: '', sel: 'java' },
+	{ name: 'deno',   title: 'Deno',           size: '',       sel: 'deno',
+		desc: '官方 glibc 构建 + 内置兼容层（musl 系统可直接跑 TS / WebAPI）' },
+	{ name: 'bun',    title: 'Bun',            size: '',       sel: 'bun',
+		desc: 'musl 原生构建，含 bun / bunx，全局缓存落盘' },
+	{ name: 'luajit', title: 'LuaJIT',         size: '',       sel: 'luajit',
+		desc: '2.1 分支 JIT（OpenWrt 官方构建），二进制内置，无需下载' }
 ];
 
 return view.extend({
@@ -68,6 +74,7 @@ return view.extend({
 
 	selTitle: function(comp, info) {
 		if (comp === 'java') return 'JDK ' + info.key + ' LTS';
+		if (comp === 'luajit') return 'v' + (info.ver || '');
 		return info.ver || '';
 	},
 
@@ -92,6 +99,9 @@ return view.extend({
 		var tail = (x.v === def) ? _('（默认）') : '';
 		if (comp === 'java') return 'JDK ' + x.v + (x.v === def ? _('（最新）') : '');
 		if (comp === 'nodejs') return x.v + '（' + x.ver + '）' + tail;
+		if (comp === 'deno') return x.ver + tail;
+		if (comp === 'bun') return (parseInt(x.v, 10) / 10).toFixed(1) + '.x（' + x.ver + '）' + tail;
+		if (comp === 'luajit') return 'v' + x.ver + tail;
 		return x.ver + tail;
 	},
 
@@ -262,7 +272,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.12'
+					_('作者') + ' 一叶秋枫　·　v1.0.13'
 				])
 			])
 		]);

@@ -16,7 +16,7 @@ uci -q set runtime_env.@runtime_env[0].path="$BASE" 2>/dev/null
 uci -q set runtime_env.@runtime_env[0].target="$TARGET" 2>/dev/null
 uci -q commit runtime_env 2>/dev/null
 
-# 后台全自动安装六个运行时（不阻塞 iStore 流程）
+# 后台全自动安装全部运行时（不阻塞 iStore 流程）
 if [ -x /usr/libexec/runtime-env/start.sh ]; then
 	/usr/libexec/runtime-env/start.sh "$TARGET" "python,nodejs,go,rust,zig,java" >/dev/null 2>&1
 fi

@@ -17,6 +17,9 @@ case "$C" in
 	python) LIST="$PY_VERS"; KEY=python_ver ;;
 	nodejs) LIST="$NODE_VERS"; KEY=node_ver ;;
 	java)   LIST="$JAVA_LTS";  KEY=java_ver ;;
+	deno)   LIST="$DENO_VERS"; KEY=deno_ver ;;
+	bun)    LIST="$BUN_VERS";  KEY=bun_ver ;;
+	luajit) LIST="$LUAJIT_VERS"; KEY=luajit_ver ;;
 	*) echo "{\"ok\":false,\"msg\":\"不支持的组件：$C\"}"; exit 0 ;;
 esac
 
@@ -37,6 +40,9 @@ case "$C" in
 	python) eval "VER=\$PY_VER_$V"; eval "SZ=\$PY_SIZE_$V" ;;
 	nodejs) eval "VER=\$NODE_VER_$V"; eval "SZ=\$NODE_SIZE_$V" ;;
 	java)   eval "VER=\$JAVA_VER_$V"; eval "SZ=\$JAVA_SIZE_$V" ;;
+	deno)   eval "VER=\$DENO_VER_$V"; eval "SZ=\$DENO_SIZE_$V" ;;
+	bun)    eval "VER=\$BUN_VER_$V"; eval "SZ=\$BUN_SIZE_$V" ;;
+	luajit) eval "VER=\$LUAJIT_VER_$V"; eval "SZ=\$LUAJIT_SIZE_$V" ;;
 esac
 
 printf '{"ok":true,"comp":"%s","v":"%s","ver":"%s","size":%s}\n' "$C" "$V" "$VER" "$SZ"

@@ -132,6 +132,9 @@ rt_comp_ver() {
 		python) env=RTENV_PYTHON_VER; var=python_ver ;;
 		nodejs) env=RTENV_NODE_VER;   var=node_ver ;;
 		java)   env=RTENV_JAVA_VER;   var=java_ver ;;
+		deno)   env=RTENV_DENO_VER;   var=deno_ver ;;
+		bun)    env=RTENV_BUN_VER;    var=bun_ver ;;
+		luajit) env=RTENV_LUAJIT_VER; var=luajit_ver ;;
 		*) return 1 ;;
 	esac
 	eval "e=\$$env"
@@ -368,6 +371,34 @@ rt_link() {
 	ln -sf "$1" "/usr/bin/$2"
 }
 
+# rt_unzip <zip 文件> <目标目录>
+# 原生 OpenWrt 镜像不装 unzip，这里优先用系统命令，
+# 否则退回内置的 InfoZIP unzip（payload 自带，双架构各一份，依赖只有 libc）
+rt_unzip() {
+	local f="$1" out="$2" bin
+	mkdir -p "$out"
+	if command -v unzip >/dev/null 2>&1; then
+		unzip -o -q "$f" -d "$out" >/dev/null 2>&1
+		return $?
+	fi
+	bin="$RTENV_BASE/assets/unzip-$(rt_arch)"
+	[ -f "$bin" ] || { warn "缺少 unzip 且内置解压器不存在"; return 1; }
+	chmod 755 "$bin" 2>/dev/null
+	"$bin" -o -q "$f" -d "$out" >/dev/null 2>&1
+}
+
+# 释放内置的 glibc 兼容层（Deno 用）：加载器 + libc/libm/libpthread 等
+rt_release_glibc() {
+	local out="$1" arch tgz
+	arch=$(rt_arch)
+	tgz="$RTENV_BASE/assets/glibc-$arch.tar.gz"
+	[ -f "$tgz" ] || { warn "缺少 glibc 兼容层：$tgz"; return 1; }
+	mkdir -p "$out"
+	tar -xzf "$tgz" -C "$out" || return 1
+	chmod 755 "$out"/ld-linux*.so.* 2>/dev/null
+	return 0
+}
+
 rt_mark() {
 	printf '%s\n' "$2" > "$1/.rtenv-version"
 }
@@ -483,6 +514,9 @@ rt_sync_profile() {
 	[ -d "$TARGET/go-path/bin" ] && p="$TARGET/go-path/bin:$p"
 	[ -d "$TARGET/cargo/bin" ]  && p="$TARGET/cargo/bin:$p"
 	[ -d "$TARGET/java/bin" ]   && p="$TARGET/java/bin:$p"
+	[ -d "$TARGET/deno/bin" ]   && p="$TARGET/deno/bin:$p"
+	[ -d "$TARGET/bun/bin" ]    && p="$TARGET/bun/bin:$p"
+	[ -d "$TARGET/luajit/bin" ] && p="$TARGET/luajit/bin:$p"
 	[ -x "$TARGET/zig/zig" ]    && p="$TARGET/zig:$p"
 
 	{
@@ -499,6 +533,8 @@ rt_sync_profile() {
 		fi
 		[ -d "$TARGET/java/bin" ] && echo "export JAVA_HOME=\"$TARGET/java\""
 		[ -x "$TARGET/zig/zig" ] && echo "export ZIG_GLOBAL_CACHE_DIR=\"$TARGET/zig-cache/global-cache\""
+		[ -d "$TARGET/deno" ] && echo "export DENO_DIR=\"$TARGET/deno/cache\""
+		[ -d "$TARGET/bun" ] && echo "export BUN_INSTALL=\"$TARGET/bun\""
 	} > /etc/profile.d/runtime-env.sh
 	chmod 644 /etc/profile.d/runtime-env.sh
 }
