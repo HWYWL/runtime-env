@@ -15,6 +15,16 @@ ARCH=$(rt_arch)
 RTENV_TARGET="$TARGET"
 export RTENV_TARGET
 
+# 界面所选版本：python / nodejs（Java 在 install_java 里单独解析）
+PY_KEY=$(rt_pick_key python "$PY_VERS" "$PY_DEF")
+NODE_KEY=$(rt_pick_key nodejs "$NODE_VERS" "$NODE_DEF")
+eval "PY_VER=\$PY_VER_$PY_KEY"
+eval "PY_TAG=\$PY_TAG_$PY_KEY"
+eval "PY_SIZE=\$PY_SIZE_$PY_KEY"
+PY_MM=$(printf '%s' "$PY_VER" | cut -d. -f1,2)
+eval "NODE_VER=\$NODE_VER_$NODE_KEY"
+eval "NODE_SIZE=\$NODE_SIZE_$NODE_KEY"
+
 # 已安装组件处理方式：环境变量优先，其次 uci，默认跳过
 RTENV_MODE=$(rt_mode)
 case "$RTENV_MODE" in
@@ -47,8 +57,8 @@ fi
 
 comp_size() {
 	case "$1" in
-		python) echo "$SIZE_python" ;;
-		nodejs) echo "$SIZE_nodejs" ;;
+		python) echo "${PY_SIZE:-$SIZE_python}" ;;
+		nodejs) echo "${NODE_SIZE:-$SIZE_nodejs}" ;;
 		go) echo "$SIZE_go" ;;
 		rust) echo "$SIZE_rust" ;;
 		zig) echo "$SIZE_zig" ;;
@@ -70,8 +80,11 @@ log "已安装组件处理：$([ "$RTENV_MODE" = overwrite ] && echo '覆盖重�
 
 # ---------------------------------------------------------------- Python
 fix_python_wrappers() {
-	local dest="$1" f line size
-	line="'''exec' $dest/bin/python3.13 \"\$0\" \"\$@\""
+	local dest="$1" f line size pybin
+	pybin="python$PY_MM"
+	[ -x "$dest/bin/$pybin" ] || pybin=$(ls "$dest/bin" 2>/dev/null | grep -E '^python3\.[0-9]+$' | head -n 1)
+	[ -n "$pybin" ] || return 0
+	line="'''exec' $dest/bin/$pybin \"\$0\" \"\$@\""
 	for f in "$dest"/bin/*; do
 		# 只处理真正的文本包装脚本：跳过软链与二进制
 		[ -L "$f" ] && continue
@@ -88,21 +101,36 @@ fix_python_wrappers() {
 }
 
 install_python() {
-	step "Python $PY_VER"
-	local dest="$TARGET/python" pyarch file url sha
-	rt_skip "$dest" "Python" && return 0
-	rt_wipe "$dest" "Python"
+	step "Python $PY_VER（$PY_MM）"
+	local dest="$TARGET/python" pyarch file url sha cur force_save
+	if [ -f "$dest/.rtenv-version" ]; then
+		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
+		if [ "$cur" = "$PY_VER" ]; then
+			rt_skip "$dest" "Python $PY_VER" && return 0
+		else
+			log "Python 当前已装 $cur，将切换为 $PY_VER（下载成功后才删除旧目录）"
+		fi
+	fi
 	case "$ARCH" in
 		aarch64) pyarch=aarch64-unknown-linux-musl ;;
 		x86_64)  pyarch=x86_64-unknown-linux-musl ;;
 	esac
 	file="cpython-$PY_VER+$PY_TAG-$pyarch-install_only.tar.gz"
-	eval "sha=\$PY_SHA_$ARCH"
+	eval "sha=\$PY_SHA_${PY_KEY}_$ARCH"
 	urls=$(rt_urls "$file" \
+		"https://mirror.nju.edu.cn/github-release/astral-sh/python-build-standalone/$PY_TAG/$file" \
 		"https://gh-proxy.com/https://github.com/astral-sh/python-build-standalone/releases/download/$PY_TAG/$file" \
 		"https://github.com/astral-sh/python-build-standalone/releases/download/$PY_TAG/$file")
 
 	rt_download "$urls" "$RTENV_TMP/py.tar.gz" "$sha" "Python $PY_VER ($ARCH)"
+
+	# 下载并校验通过后才清空旧目录：中途失败不会把可用版本弄丢
+	if [ -d "$dest" ]; then
+		force_save="$RTENV_FORCE"
+		RTENV_FORCE=1
+		rt_wipe "$dest" "Python"
+		RTENV_FORCE="$force_save"
+	fi
 
 	# 与系统包冲突时先卸载，否则软链会被覆盖
 	if rt_pkg_installed python3; then
@@ -141,19 +169,33 @@ EOF
 # ---------------------------------------------------------------- Node.js
 install_nodejs() {
 	step "Node.js $NODE_VER"
-	local dest="$TARGET/nodejs" narch file url sha
-	rt_skip "$dest" "Node.js" && return 0
-	rt_wipe "$dest" "Node.js"
+	local dest="$TARGET/nodejs" narch file url sha cur force_save
+	if [ -f "$dest/.rtenv-version" ]; then
+		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
+		if [ "$cur" = "$NODE_VER" ]; then
+			rt_skip "$dest" "Node.js $NODE_VER" && return 0
+		else
+			log "Node.js 当前已装 $cur，将切换为 $NODE_VER（下载成功后才删除旧目录）"
+		fi
+	fi
 	case "$ARCH" in
 		aarch64) narch=arm64 ;;
 		x86_64)  narch=x64 ;;
 	esac
 	file="node-$NODE_VER-linux-$narch-musl.tar.xz"
-	eval "sha=\$NODE_SHA_$ARCH"
+	eval "sha=\$NODE_SHA_${NODE_KEY}_$ARCH"
 	urls=$(rt_urls "$file" \
+		"https://cdn.npmmirror.com/binaries/node-unofficial-builds/$NODE_VER/$file" \
 		"https://unofficial-builds.nodejs.org/download/release/$NODE_VER/$file")
 
 	rt_download "$urls" "$RTENV_TMP/node.tar.xz" "$sha" "Node.js $NODE_VER ($ARCH musl)"
+	# 下载并校验通过后才清空旧目录
+	if [ -d "$dest" ]; then
+		force_save="$RTENV_FORCE"
+		RTENV_FORCE=1
+		rt_wipe "$dest" "Node.js"
+		RTENV_FORCE="$force_save"
+	fi
 	rt_extract "$RTENV_TMP/node.tar.xz" "$dest" strip
 	rm -f "$RTENV_TMP/node.tar.xz"
 
@@ -412,20 +454,15 @@ install_java() {
 	step "Java $jv LTS (OpenJDK $jver, $vnd musl)"
 	dest="$TARGET/java"
 
-	# 版本一致才跳过；版本不同则视为“切换版本”，删旧目录重装
+	# 版本一致才跳过；版本不同则视为“切换版本”，下载成功后再删旧目录
 	if [ -f "$dest/.rtenv-version" ]; then
 		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
 		if [ "$cur" = "$jver" ]; then
 			rt_skip "$dest" "Java $jv" && return 0
 		else
-			log "Java 当前已装 $cur，切换为 $jv（$jver）：先删除旧目录"
-			force_save="$RTENV_FORCE"
-			RTENV_FORCE=1
-			rt_wipe "$dest" "Java"
-			RTENV_FORCE="$force_save"
+			log "Java 当前已装 $cur，将切换为 $jv（$jver）：下载成功后才删除旧目录"
 		fi
 	fi
-	rt_wipe "$dest" "Java"
 
 	case "$urlfile" in
 		*github.com*)
@@ -435,6 +472,12 @@ install_java() {
 	esac
 
 	rt_download "$urls" "$RTENV_TMP/java.tar.gz" "$sha" "OpenJDK $jv ($ARCH musl)"
+	if [ -d "$dest" ]; then
+		force_save="$RTENV_FORCE"
+		RTENV_FORCE=1
+		rt_wipe "$dest" "Java"
+		RTENV_FORCE="$force_save"
+	fi
 	rt_extract "$RTENV_TMP/java.tar.gz" "$dest" strip
 	rm -f "$RTENV_TMP/java.tar.gz"
 

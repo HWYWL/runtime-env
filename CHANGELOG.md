@@ -1,5 +1,25 @@
 # 更新日志
 
+## v1.0.12（2026-12-07）
+
+**Python 与 Node.js 也能选版本了。**
+
+- Python：可选 3.11 / 3.12 / 3.13 / 3.14 / 3.15（对应 3.11.18 / 3.12.16 / 3.13.18 / 3.14.10 / 3.15.2，
+  python-build-standalone 20261201 的 musl 构建，aarch64 与 x86_64 齐全）
+- Node.js：可选 22 / 24 / 26 三条 LTS 主线的最新版（v22.23.5 / v24.23.0 / v26.14.0，
+  unofficial-builds 的 musl 构建），默认 26
+- 选择与已装版本不同时，安装会自动删除该组件旧目录后重装，并在点「开始安装」前弹窗确认；
+  未选中的组件保持不变
+- 版本选择统一走新的 `setver.sh <python|nodejs|java> <版本键>`，`setjava.sh` 保留为兼容包装；
+  `status.sh` 改为输出 `sel.{python,nodejs,java}.{def,sel,opts}`，界面按组件通用渲染下拉框
+- 修正 `fix_python_wrappers` 里写死的 `python3.13`：换版本后包装脚本会指向不存在的解释器，
+  现在按实际版本（`python3.11` … `python3.15`）生成
+- 切换版本改为「下载并校验通过后才删除旧目录」，下载失败不会再把这个组件弄丢（Python / Node.js / Java 一致）
+- Node.js 增加 `cdn.npmmirror.com/binaries/node-unofficial-builds/` 作为首选源（musl 包与官方
+  unofficial-builds 逐字节一致，国内速度更快），官方源作为兜底
+- 顺带把安装状态的 `installed` 与 `match` 拆开：切换版本后旧版本仍显示「已安装 x.y.z」，
+  并提示「与所选版本不同」，不会误显示成未安装
+
 ## v1.0.11（2026-12-07）
 
 **修掉一个状态错报。** 组件安装失败时，它会被同时记进 `done` 和 `failed` 两个列表，

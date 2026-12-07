@@ -1,5 +1,5 @@
 #!/bin/sh
-# 输出各运行时安装状态（JSON）
+# 输出各运行时安装状态（JSON）：含界面所选的 python / nodejs / java 版本与可选清单
 
 . /usr/libexec/runtime-env/common.sh
 . /usr/libexec/runtime-env/versions.conf
@@ -14,6 +14,15 @@ MIRROR=$(rt_mirror 2>/dev/null)
 MODE=$(rt_mode 2>/dev/null)
 [ -n "$MODE" ] || MODE=skip
 
+# 界面所选版本（收敛为合法键）
+PY_KEY=$(rt_pick_key python "$PY_VERS" "$PY_DEF")
+NODE_KEY=$(rt_pick_key nodejs "$NODE_VERS" "$NODE_DEF")
+JAVA_KEY=$(rt_pick_key java "$JAVA_LTS" "$JAVA_DEF")
+
+eval "PYV=\$PY_VER_$PY_KEY"
+eval "NODEV=\$NODE_VER_$NODE_KEY"
+eval "JAVAV=\$JAVA_VER_$JAVA_KEY"
+
 printf '{"ok":true,"base":"%s","target":"%s","free_mb":%s,"mirror":"%s","mode":"%s","comps":[' \
 	"$DISK" "$TARGET" "$FREE" "$MIRROR" "$MODE"
 
@@ -21,45 +30,59 @@ first=1
 emit() {
 	# emit <name> <标记目录> <期望版本> <显示名> [附加占用目录]
 	local name="$1" dir="$2" want="$3" title="$4" extra="$5"
-	local installed=false ver="" size="0" n=0
+	local installed=false ver="" size="0" n=0 match=false
 	if [ -d "$dir" ] && [ -f "$dir/.rtenv-version" ]; then
 		installed=true
 		ver=$(cat "$dir/.rtenv-version" 2>/dev/null)
 		n=$(rt_size_num "$dir")
 		[ -n "$extra" ] && [ -d "$extra" ] && n=$(( n + $(rt_size_num "$extra") ))
 		size=$(rt_human "$n")
+		if [ -z "$want" ] || [ "$ver" = "$want" ]; then match=true; fi
 	fi
 	[ "$first" = 1 ] || printf ','
-	printf '{"name":"%s","title":"%s","installed":%s,"version":"%s","latest":"%s","size":"%s","dir":"%s"}' \
-		"$name" "$title" "$installed" "$ver" "$want" "$size" "$dir"
+	printf '{"name":"%s","title":"%s","installed":%s,"version":"%s","latest":"%s","match":%s,"size":"%s","dir":"%s"}' \
+		"$name" "$title" "$installed" "$ver" "$want" "$match" "$size" "$dir"
 	first=0
 }
 
-emit python "$TARGET/python"  "$PY_VER"     "Python"
-emit nodejs "$TARGET/nodejs"  "$NODE_VER"   "Node.js"
-emit go     "$TARGET/go"      "$GO_VER"     "Go"
-emit rust   "$TARGET/cargo"   "stable"      "Rust"  "$TARGET/rustup"
-emit zig    "$TARGET/zig"     "$ZIG_VER"    "Zig"
+emit python "$TARGET/python"  "$PYV"    "Python"
+emit nodejs "$TARGET/nodejs"  "$NODEV"  "Node.js"
+emit go     "$TARGET/go"      "$GO_VER" "Go"
+emit rust   "$TARGET/cargo"   ""        "Rust"  "$TARGET/rustup"
+emit zig    "$TARGET/zig"     "$ZIG_VER" "Zig"
+emit java   "$TARGET/java"    "$JAVAV"  "Java"
 
-# Java：按界面所选的 LTS 版本汇报，并附上可选版本清单
-JSEL=$(rt_java_ver 2>/dev/null)
-[ -n "$JSEL" ] || JSEL=$JAVA_DEF
-case " $JAVA_LTS " in
-	*" $JSEL "*) ;;
-	*) JSEL=$JAVA_DEF ;;
-esac
-eval "JWANT=\$JAVA_VER_$JSEL"
-emit java   "$TARGET/java"    "$JWANT"      "Java"
+# 可选版本清单
+printf '],"sel":{'
 
-printf '],"java":{"default":"%s","sel":"%s","lts":[' "$JAVA_DEF" "$JSEL"
-first_j=1
-for jv in $JAVA_LTS; do
-	eval "jver=\$JAVA_VER_$jv"
-	eval "jsz=\$JAVA_SIZE_$jv"
-	eval "jvn=\$JAVA_VND_$jv"
-	[ "$first_j" = 1 ] || printf ','
-	printf '{"v":"%s","ver":"%s","size":%s,"vnd":"%s"}' "$jv" "$jver" "$jsz" "$jvn"
-	first_j=0
+printf '"python":{"def":"%s","sel":"%s","prefix":"","opts":[' "$PY_DEF" "$PY_KEY"
+f=1
+for k in $PY_VERS; do
+	eval "v=\$PY_VER_$k"; eval "sz=\$PY_SIZE_$k"
+	[ "$f" = 1 ] || printf ','
+	printf '{"v":"%s","ver":"%s","size":%s}' "$k" "$v" "$sz"
+	f=0
 done
-printf ']}}'
+printf ']}'
+
+printf ',"nodejs":{"def":"%s","sel":"%s","prefix":"","opts":[' "$NODE_DEF" "$NODE_KEY"
+f=1
+for k in $NODE_VERS; do
+	eval "v=\$NODE_VER_$k"; eval "sz=\$NODE_SIZE_$k"
+	[ "$f" = 1 ] || printf ','
+	printf '{"v":"%s","ver":"%s","size":%s}' "$k" "$v" "$sz"
+	f=0
+done
+printf ']}'
+
+printf ',"java":{"def":"%s","sel":"%s","prefix":"JDK ","opts":[' "$JAVA_DEF" "$JAVA_KEY"
+f=1
+for k in $JAVA_LTS; do
+	eval "v=\$JAVA_VER_$k"; eval "sz=\$JAVA_SIZE_$k"; eval "vn=\$JAVA_VND_$k"
+	[ "$f" = 1 ] || printf ','
+	printf '{"v":"%s","ver":"%s","size":%s,"vnd":"%s"}' "$k" "$v" "$sz" "$vn"
+	f=0
+done
+printf ']}}}'
+
 printf '\n'

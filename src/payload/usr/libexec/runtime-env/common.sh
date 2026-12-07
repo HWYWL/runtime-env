@@ -125,13 +125,37 @@ rt_free_mb() {
 	printf '%s' "${f:-0}" | awk '{printf "%d", $1/1024}'
 }
 
-# 所选 JDK LTS 版本（8/11/17/21/25）：环境变量优先，其次 uci，留空则由 install.sh 取默认
-rt_java_ver() {
-	if [ -n "$RTENV_JAVA_VER" ]; then
-		echo "$RTENV_JAVA_VER"
+# 所选组件版本（python / nodejs / java）：环境变量优先，其次 uci，留空则由 install.sh 取默认
+rt_comp_ver() {
+	local c="$1" env var e
+	case "$c" in
+		python) env=RTENV_PYTHON_VER; var=python_ver ;;
+		nodejs) env=RTENV_NODE_VER;   var=node_ver ;;
+		java)   env=RTENV_JAVA_VER;   var=java_ver ;;
+		*) return 1 ;;
+	esac
+	eval "e=\$$env"
+	if [ -n "$e" ]; then
+		echo "$e"
 		return
 	fi
-	uci -q get runtime_env.@runtime_env[0].java_ver 2>/dev/null
+	uci -q get runtime_env.@runtime_env[0].$var 2>/dev/null
+}
+
+# 兼容旧调用
+rt_java_ver() {
+	rt_comp_ver java
+}
+
+# rt_pick_key <组件> <可选键列表> <默认键>：把界面选择收敛为合法键
+rt_pick_key() {
+	local c="$1" list=" $2 " def="$3" sel
+	sel=$(rt_comp_ver "$c" 2>/dev/null)
+	[ -n "$sel" ] || { echo "$def"; return; }
+	case "$list" in
+		*" $sel "*) echo "$sel" ;;
+		*) warn "不支持的 $c 版本：$sel，改用默认 $def"; echo "$def" ;;
+	esac
 }
 
 # 自定义镜像根地址（可选）：uci runtime_env.mirror 或环境变量 RTENV_MIRROR

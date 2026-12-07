@@ -29,6 +29,9 @@
 				],
 				"/usr/libexec/runtime-env/stop.sh": [
 					"exec"
+				],
+				"/usr/libexec/runtime-env/setver.sh": [
+					"exec"
 				]
 			},
 			"uci": [
@@ -62,6 +65,9 @@
 					"exec"
 				],
 				"/usr/libexec/runtime-env/stop.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/setver.sh": [
 					"exec"
 				]
 			},
