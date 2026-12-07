@@ -100,9 +100,16 @@ uci -q commit runtime_env 2>/dev/null || true
 ALL_COMPS="python,nodejs,go,rust,zig,java"
 
 # 还没装上的组件（status.sh 的 comps 数组里 installed=false 的项）
+# status.sh 万一取不到结果，按「全都没装」处理，宁可多下也不漏装
 missing_comps() {
-	/usr/libexec/runtime-env/status.sh 2>/dev/null \
-		| sed 's/},{/}\
+	local out names n
+	out=$(/usr/libexec/runtime-env/status.sh 2>/dev/null)
+	[ -n "$out" ] || { echo "$ALL_COMPS"; return; }
+	names=$(printf '%s' "$out" | sed 's/},{/}\
+{/g' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
+	n=$(printf '%s\n' "$names" | grep -c .)
+	[ "$n" = 6 ] || { echo "$ALL_COMPS"; return; }
+	printf '%s' "$out" | sed 's/},{/}\
 {/g' | grep '"installed":false' \
 		| sed -n 's/.*"name":"\([^"]*\)".*/\1/p' | tr '\n' ',' | sed 's/,$//'
 }
