@@ -38,6 +38,8 @@ while IFS='|' read -r mnt avail total fs; do
 	[ "$avail_mb" -ge "$MIN_MB" ] || continue
 	[ -w "$mnt" ] || continue
 	fstype=$(findmnt -no FSTYPE --target "$mnt" 2>/dev/null | head -1)
+	# 原生 OpenWrt 没有 findmnt，退回读 /proc/mounts
+	[ -n "$fstype" ] || fstype=$(awk -v m="$mnt" '$2==m {print $3; exit}' /proc/mounts 2>/dev/null)
 	[ -n "$fstype" ] || fstype=unknown
 	total_mb=$((total / 1024))
 	if [ "$total_mb" -gt 0 ]; then
@@ -59,6 +61,7 @@ if [ ! -s "$D/list.txt" ]; then
 	total_mb=$(( ${total:-0} / 1024 ))
 	if [ "$avail_mb" -ge "$ROOTFS_FALLBACK_MB" ] && mkdir -p /opt 2>/dev/null && [ -w /opt ]; then
 		fstype=$(findmnt -no FSTYPE --target / 2>/dev/null | head -1)
+		[ -n "$fstype" ] || fstype=$(awk '$2=="/" {print $3; exit}' /proc/mounts 2>/dev/null)
 		[ -n "$fstype" ] || fstype=unknown
 		printf '/opt|%s|%s|%s|%s\n' "$avail_mb" "$total_mb" "$fstype" "rootfs" >> "$D/list.txt"
 	fi

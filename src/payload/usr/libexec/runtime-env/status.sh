@@ -40,6 +40,26 @@ emit nodejs "$TARGET/nodejs"  "$NODE_VER"   "Node.js"
 emit go     "$TARGET/go"      "$GO_VER"     "Go"
 emit rust   "$TARGET/cargo"   "stable"      "Rust"  "$TARGET/rustup"
 emit zig    "$TARGET/zig"     "$ZIG_VER"    "Zig"
-emit java   "$TARGET/java"    "$JAVA_VER"   "Java"
 
-printf ']}\n'
+# Java：按界面所选的 LTS 版本汇报，并附上可选版本清单
+JSEL=$(rt_java_ver 2>/dev/null)
+[ -n "$JSEL" ] || JSEL=$JAVA_DEF
+case " $JAVA_LTS " in
+	*" $JSEL "*) ;;
+	*) JSEL=$JAVA_DEF ;;
+esac
+eval "JWANT=\$JAVA_VER_$JSEL"
+emit java   "$TARGET/java"    "$JWANT"      "Java"
+
+printf '],"java":{"default":"%s","sel":"%s","lts":[' "$JAVA_DEF" "$JSEL"
+first_j=1
+for jv in $JAVA_LTS; do
+	eval "jver=\$JAVA_VER_$jv"
+	eval "jsz=\$JAVA_SIZE_$jv"
+	eval "jvn=\$JAVA_VND_$jv"
+	[ "$first_j" = 1 ] || printf ','
+	printf '{"v":"%s","ver":"%s","size":%s,"vnd":"%s"}' "$jv" "$jver" "$jsz" "$jvn"
+	first_j=0
+done
+printf ']}}'
+printf '\n'

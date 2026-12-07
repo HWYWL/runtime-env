@@ -28,6 +28,11 @@ rm -rf "$BUILD"
 mkdir -p "$BUILD/payload" dist
 cp -a src/payload/. "$BUILD/payload/"
 
+# 去掉 CRLF：Windows 编辑器保存过的脚本到了 busybox 上会直接报 "\r: not found"
+for f in $(grep -rlI "$(printf '\r')" "$BUILD" 2>/dev/null); do
+	sed -i 's/\r$//' "$f"
+done
+
 # 把占位符换成真实仓库地址（源码里统一用 HWYWL/runtime-env 占位）
 grep -rl 'HWYWL/runtime-env' "$BUILD" 2>/dev/null | while read -r f; do
 	sed -i "s|HWYWL/runtime-env|$GH_REPO|g" "$f"

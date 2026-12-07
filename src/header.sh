@@ -16,7 +16,7 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.7
+VER=1.0.8
 echo "=============================================="
 echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
@@ -36,6 +36,7 @@ chmod 755 /usr/libexec/istoree/runtime-env.sh 2>/dev/null || true
 chown -R root:root /usr/libexec/runtime-env /usr/libexec/istorea/runtime-env.sh \
 	/usr/libexec/istoree/runtime-env.sh \
 	/usr/share/rpcd/acl.d/luci-app-runtime-env.json \
+	/usr/share/luci/menu.d/luci-app-runtime-env.json \
 	/usr/lib/lua/luci/controller/runtime_env.lua \
 	/www/luci-static/resources/view/runtime-env \
 	/www/luci-static/resources/app-icons/runtime-env.png 2>/dev/null || true

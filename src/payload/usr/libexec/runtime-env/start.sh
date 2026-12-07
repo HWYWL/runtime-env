@@ -26,6 +26,8 @@ mkdir -p "$RTENV_LOGDIR"
 : > "$RTENV_LOG"
 rm -f "$RTENV_PID"
 
+# Java 版本偏好随任务一起传入，避免后台任务与界面选择不一致
+JAVAV=$(rt_java_ver 2>/dev/null)
 if [ -f /etc/config/runtime_env ]; then
 	uci -q set runtime_env.@runtime_env[0].mode="$MODE" 2>/dev/null
 	uci -q commit runtime_env 2>/dev/null || true
@@ -33,7 +35,7 @@ fi
 
 cat > "$RTENV_LOGDIR/run.sh" << EOF
 #!/bin/sh
-RTENV_MODE='$MODE' /usr/libexec/runtime-env/install.sh '$TARGET' '$COMPS' >>'$RTENV_LOG' 2>&1
+RTENV_MODE='$MODE' RTENV_JAVA_VER='$JAVAV' /usr/libexec/runtime-env/install.sh '$TARGET' '$COMPS' >>'$RTENV_LOG' 2>&1
 echo "__RTENV_DONE__ rc=\$?" >>'$RTENV_LOG'
 EOF
 chmod 755 "$RTENV_LOGDIR/run.sh"

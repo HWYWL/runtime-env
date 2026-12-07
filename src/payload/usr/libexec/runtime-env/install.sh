@@ -29,6 +29,22 @@ rm -rf "$RTENV_TMP"
 mkdir -p "$RTENV_TMP"
 export RTENV_TMP
 
+# 原生 OpenWrt 镜像默认不带 curl；补一个以启用重试与断点，失败则用 wget 兜底
+if ! rt_has_curl; then
+	log "系统未自带 curl，尝试安装（失败时用 busybox wget 下载）"
+	rt_pkg_ensure curl || true
+	rt_has_curl || warn "curl 不可用，改用 wget 下载"
+fi
+
+# Node.js / Zig 的包是 .tar.xz，busybox tar 不支持 -J，需要 xz 命令
+if ! command -v xz >/dev/null 2>&1 && ! command -v unxz >/dev/null 2>&1; then
+	log "系统缺少 xz 解压工具，尝试安装 xz-utils"
+	rt_pkg_ensure xz >/dev/null 2>&1 || rt_pkg_ensure xz-utils >/dev/null 2>&1 || true
+	if ! command -v xz >/dev/null 2>&1 && ! command -v unxz >/dev/null 2>&1; then
+		warn "xz 不可用，Node.js / Zig（.tar.xz）可能安装失败"
+	fi
+fi
+
 comp_size() {
 	case "$1" in
 		python) echo "$SIZE_python" ;;
@@ -60,7 +76,8 @@ fix_python_wrappers() {
 		# 只处理真正的文本包装脚本：跳过软链与二进制
 		[ -L "$f" ] && continue
 		[ -f "$f" ] || continue
-		size=$(stat -c %s "$f" 2>/dev/null)
+		# 原生 OpenWrt 没有 stat 命令，用 wc -c 取大小
+		size=$(wc -c < "$f" 2>/dev/null | tr -d ' ')
 		[ -n "$size" ] && [ "$size" -lt 16384 ] || continue
 		head -n 1 "$f" 2>/dev/null | grep -q '^#!/bin/sh' || continue
 		grep -q 'realpath' "$f" 2>/dev/null || continue
@@ -134,6 +151,12 @@ install_nodejs() {
 	rt_download "$urls" "$RTENV_TMP/node.tar.xz" "$sha" "Node.js $NODE_VER ($ARCH musl)"
 	rt_extract "$RTENV_TMP/node.tar.xz" "$dest" strip
 	rm -f "$RTENV_TMP/node.tar.xz"
+
+	# unofficial-builds 的 musl 版 node 动态依赖 libstdc++（原生 OpenWrt 默认未装）
+	if ! "$dest/bin/node" -v >/dev/null 2>&1; then
+		log "Node.js 依赖 libstdc++，尝试安装 libstdcpp6"
+		rt_pkg_ensure libstdcpp6 || rt_pkg_ensure libstdcpp || warn "libstdc++ 安装失败"
+	fi
 
 	rt_link "$dest/bin/node" node
 	rt_link "$dest/bin/npm" npm
@@ -214,9 +237,16 @@ install_rust() {
 	local dist_srv=https://rsproxy.cn upd_root=https://rsproxy.cn/rustup m
 	m=$(rt_mirror)
 	m=${m%/}
-	if [ -n "$m" ] && curl -fsI --connect-timeout 6 -m 12 "$m/rust/dist/channel-rust-stable.toml" >/dev/null 2>&1; then
-		dist_srv="$m/rust"
-		upd_root="$m/rust/rustup"
+	if [ -n "$m" ]; then
+		if rt_has_curl; then
+			curl -fsI --connect-timeout 6 -m 12 "$m/rust/dist/channel-rust-stable.toml" >/dev/null 2>&1 \
+				&& { dist_srv="$m/rust"; upd_root="$m/rust/rustup"; }
+		else
+			wget -q -O /dev/null -T 12 "$m/rust/dist/channel-rust-stable.toml" >/dev/null 2>&1 \
+				&& { dist_srv="$m/rust"; upd_root="$m/rust/rustup"; }
+		fi
+	fi
+	if [ "$dist_srv" != "https://rsproxy.cn" ]; then
 		log "工具链使用自定义镜像：$dist_srv"
 	fi
 
@@ -244,7 +274,7 @@ install_rust() {
 	if ! "$cargo_home/bin/rustc" -V >/dev/null 2>&1; then
 		if [ ! -e /usr/lib/libgcc_s.so.1 ] && [ ! -e /lib/libgcc_s.so.1 ]; then
 			log "补齐 libgcc_s.so.1（rustc 运行时依赖）"
-			rt_pkg_install libgcc1 || true
+			rt_pkg_ensure libgcc1 || true
 		fi
 		if [ ! -e /usr/lib/libgcc_s.so.1 ] && [ ! -e /lib/libgcc_s.so.1 ]; then
 			if [ -f "$RTENV_BASE/lib/libgcc_s.so.1.$ARCH" ]; then
@@ -322,28 +352,56 @@ install_zig() {
 }
 
 # ---------------------------------------------------------------- Java
+# 支持在界面选择 JDK LTS 版本（8/11/17/21/25），两种架构都有 musl 原生构建
 install_java() {
-	step "Java (OpenJDK $JAVA_VER LTS, musl)"
-	local dest="$TARGET/java" file url sha verurl
-	rt_skip "$dest" "Java" && return 0
-	rt_wipe "$dest" "Java"
-	eval "file=\$JAVA_FILE_$ARCH"
-	eval "sha=\$JAVA_SHA_$ARCH"
-	verurl=$(echo "$JAVA_VER" | sed 's/+/%2B/')
-	urls=$(rt_urls "$file" \
-		"https://github.com/adoptium/temurin25-binaries/releases/download/jdk-$verurl/$file" \
-		"https://gh-proxy.com/https://github.com/adoptium/temurin25-binaries/releases/download/jdk-$verurl/$file")
+	local jv jver vnd urlfile sha urls dest cur force_save
+	jv=$(rt_java_ver)
+	case " $JAVA_LTS " in
+		*" $jv "*) ;;
+		*) [ -n "$jv" ] && warn "不支持的 Java 版本：$jv，改用 $JAVA_DEF"
+		   jv=$JAVA_DEF ;;
+	esac
+	eval "jver=\$JAVA_VER_$jv"
+	eval "vnd=\$JAVA_VND_$jv"
+	eval "urlfile=\$JAVA_URL_${jv}_$ARCH"
+	eval "sha=\$JAVA_SHA_${jv}_$ARCH"
 
-	rt_download "$urls" "$RTENV_TMP/java.tar.gz" "$sha" "OpenJDK $JAVA_VER ($ARCH musl)"
+	step "Java $jv LTS (OpenJDK $jver, $vnd musl)"
+	dest="$TARGET/java"
+
+	# 版本一致才跳过；版本不同则视为“切换版本”，删旧目录重装
+	if [ -f "$dest/.rtenv-version" ]; then
+		cur=$(cat "$dest/.rtenv-version" 2>/dev/null)
+		if [ "$cur" = "$jver" ]; then
+			rt_skip "$dest" "Java $jv" && return 0
+		else
+			log "Java 当前已装 $cur，切换为 $jv（$jver）：先删除旧目录"
+			force_save="$RTENV_FORCE"
+			RTENV_FORCE=1
+			rt_wipe "$dest" "Java"
+			RTENV_FORCE="$force_save"
+		fi
+	fi
+	rt_wipe "$dest" "Java"
+
+	case "$urlfile" in
+		*github.com*)
+			urls=$(rt_urls "$(basename "$urlfile")" "$urlfile" "https://gh-proxy.com/$urlfile") ;;
+		*)
+			urls=$(rt_urls "$(basename "$urlfile")" "$urlfile") ;;
+	esac
+
+	rt_download "$urls" "$RTENV_TMP/java.tar.gz" "$sha" "OpenJDK $jv ($ARCH musl)"
 	rt_extract "$RTENV_TMP/java.tar.gz" "$dest" strip
 	rm -f "$RTENV_TMP/java.tar.gz"
 
+	# JDK 8 没有 jshell/jlink，存在才建软链
 	for b in java javac jar jshell keytool jlink; do
 		[ -e "$dest/bin/$b" ] && rt_link "$dest/bin/$b" "$b"
 	done
 
-	rt_mark "$dest" "$JAVA_VER"
-	log "Java 完成：$dest（$(rt_size "$dest")）"
+	rt_mark "$dest" "$jver"
+	log "Java 完成：$dest（$(rt_size "$dest")，JDK $jv LTS / $jver）"
 }
 
 # ---------------------------------------------------------------- 收尾
@@ -362,16 +420,20 @@ log "=============================================="
 log " 运行时环境 一键安装开始"
 log "=============================================="
 
+FAILED=""
 for c in $(echo "$COMPS" | tr ',' ' '); do
-	case "$c" in
-		python) install_python ;;
-		nodejs) install_nodejs ;;
-		go)     install_go ;;
-		rust)   install_rust ;;
-		zig)    install_zig ;;
-		java)   install_java ;;
-		*) warn "未知组件：$c" ;;
-	esac
+	# 每个组件放子 shell 里跑：单个组件 die 不会中断整批安装
+	(
+		case "$c" in
+			python) install_python ;;
+			nodejs) install_nodejs ;;
+			go)     install_go ;;
+			rust)   install_rust ;;
+			zig)    install_zig ;;
+			java)   install_java ;;
+			*) warn "未知组件：$c"; exit 1 ;;
+		esac
+	) || { warn "组件 $c 安装失败，继续其余组件"; FAILED="$FAILED $c"; }
 done
 
 # 补齐 /usr/bin 命令软链（已安装但软链丢失时也能修复）
@@ -466,3 +528,8 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 	log "  $c -> $(cat "$d/.rtenv-version" 2>/dev/null || echo '已安装')"
 done
 log "重新登录 SSH 或执行 . /etc/profile.d/runtime-env.sh 即可生效"
+
+if [ -n "$FAILED" ]; then
+	warn "以下组件未能完成：$FAILED（已完成的可直接使用，重新点安装会跳过它们重试失败的）"
+	exit 1
+fi

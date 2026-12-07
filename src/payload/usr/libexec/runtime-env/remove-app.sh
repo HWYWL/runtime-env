@@ -33,6 +33,7 @@ rm -rf /usr/libexec/runtime-env
 rm -f /usr/libexec/istorea/runtime-env.sh
 rm -f /usr/libexec/istoree/runtime-env.sh
 rm -f /usr/lib/lua/luci/controller/runtime_env.lua
+rm -f /usr/share/luci/menu.d/luci-app-runtime-env.json
 rm -rf /www/luci-static/resources/view/runtime-env
 rm -f /www/luci-static/resources/app-icons/runtime-env.png
 # meta json：apk 系统在 /lib/apk/meta，opkg 系统在 /usr/lib/opkg/meta

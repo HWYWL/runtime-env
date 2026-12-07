@@ -23,6 +23,9 @@
 				],
 				"/usr/libexec/runtime-env/setmirror.sh": [
 					"exec"
+				],
+				"/usr/libexec/runtime-env/setjava.sh": [
+					"exec"
 				]
 			},
 			"uci": [
@@ -50,6 +53,9 @@
 					"exec"
 				],
 				"/usr/libexec/runtime-env/setmirror.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/setjava.sh": [
 					"exec"
 				]
 			},

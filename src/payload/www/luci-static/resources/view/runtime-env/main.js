@@ -8,7 +8,7 @@ var COMPS = [
 	{ name: 'go',     title: 'Go',            ver: '1.27.4',    size: '277 MB', desc: 'GOPATH 与编译缓存落盘，已配 goproxy.cn' },
 	{ name: 'rust',   title: 'Rust',          ver: 'stable',    size: '810 MB', desc: 'rustup + musl 工具链，自包含链接器' },
 	{ name: 'zig',    title: 'Zig',           ver: '0.17.1',    size: '475 MB', desc: '自带 C 编译器，可替代 gcc' },
-	{ name: 'java',   title: 'Java',          ver: '25 LTS',    size: '298 MB', desc: 'Temurin musl 构建（JDK 25 LTS）' }
+	{ name: 'java',   title: 'Java',          ver: '',          size: '',       desc: '', java: true }
 ];
 
 return view.extend({
@@ -17,6 +17,7 @@ return view.extend({
 		disks: [],
 		status: null,
 		path: '',
+		javaSel: '',
 		poll: null
 	},
 
@@ -47,11 +48,33 @@ return view.extend({
 		return mb + ' MB';
 	},
 
+	// Java 行体积：下载体积 + 当前占用 + 与所选版本不一致时的提示
+	javaSizeLine: function(info, st) {
+		var line = _('下载约') + ' ' + ((info && info.size) || 0) + ' MB';
+		if (st && st.installed && st.size && st.size !== '0')
+			line += '　·　' + _('当前') + ' ' + st.size;
+		if (st && st.installed && info && info.ver && st.version && st.version !== info.ver)
+			line += '　·　' + _('与所选版本不同，点「开始安装」会替换');
+		return line;
+	},
+
+	javaMeta: function(status, sel) {
+		var jl = (status && status.java && status.java.lts) || [];
+		var s = sel || (status && status.java && status.java.sel) || '';
+		var m = jl.filter(function(x) { return x.v === s; })[0] || {};
+		return { sel: s, vnd: m.vnd || '', size: m.size || 0, ver: m.ver || '' };
+	},
+
 	render: function(data) {
 		var detect = data[0] || {}, status = data[1] || {}, log = data[2] || {};
 		var self = this;
 		this.state.disks = detect.disks || [];
 		this.state.status = status;
+
+		var javaInfo = status.java || {};
+		var jlts = javaInfo.lts || [];
+		var jsel = javaInfo.sel || javaInfo.default || '';
+		this.state.javaSel = jsel;
 
 		var disks = this.state.disks;
 		var def = detect.current || detect.default || (disks.length ? disks[0].path : '');
@@ -67,20 +90,47 @@ return view.extend({
 
 		var rows = COMPS.map(function(c) {
 			var st = (status.comps || []).find(function(x) { return x.name === c.name; }) || {};
+			var jm = c.java ? self.javaMeta(status, jsel) : {};
+			var verTxt = c.java ? ('JDK ' + jsel + ' LTS') : c.ver;
+			var descTxt = c.java
+				? ((jm.vnd || 'OpenJDK') + _(' musl 构建') + '（JDK ' + jsel + ' LTS）')
+				: c.desc;
+			var sizeTxt = c.java
+				? self.javaSizeLine(jm, st)
+				: (_('占用约') + ' ' + c.size);
+			if (!c.java && st.installed && st.size && st.size !== '0')
+				sizeTxt += '　·　' + _('当前') + ' ' + st.size;
+
 			var tag = st.installed
 				? E('span', { 'class': 're-badge re-ok' }, _('已安装') + ' ' + (st.version || ''))
 				: E('span', { 'class': 're-badge' }, _('未安装'));
+
+			var descLine = E('div', { 'class': 're-desc-line' }, c.java ? [
+				E('div', { 'class': 're-desc', id: 're-java-desc' }, descTxt),
+				E('select', {
+					'class': 'cbi-input-select re-java-sel',
+					id: 're-java-sel',
+					title: _('选择要安装的 JDK LTS 版本（aarch64 / x86_64 均有 musl 原生构建）')
+				}, jlts.map(function(x) {
+					return E('option', {
+						value: x.v,
+						selected: (x.v === jsel) ? 'selected' : null
+					}, 'JDK ' + x.v + (x.v === javaInfo.default ? _('（最新）') : ''));
+				}))
+			] : [
+				E('div', { 'class': 're-desc' }, descTxt)
+			]);
+
 			return E('label', { 'class': 're-row', 'data-comp': c.name }, [
 				E('input', { type: 'checkbox', checked: true, 'data-comp': c.name }),
 				E('div', { 'class': 're-row-main' }, [
 					E('div', { 'class': 're-row-title' }, [
 						E('b', {}, c.title),
-						E('span', { 'class': 're-ver' }, c.ver),
+						E('span', { 'class': 're-ver', id: c.java ? 're-java-ver' : null }, verTxt),
 						tag
 					]),
-					E('div', { 'class': 're-desc' }, c.desc),
-					E('div', { 'class': 're-size' }, _('占用约') + ' ' + c.size
-						+ ((st.installed && st.size && st.size !== '0') ? '　·　' + _('当前') + ' ' + st.size : ''))
+					descLine,
+					E('div', { 'class': 're-size', id: c.java ? 're-java-size' : null }, sizeTxt)
 				]),
 				E('button', {
 					'class': 'btn cbi-button cbi-button-remove re-uninst',
@@ -116,7 +166,13 @@ return view.extend({
 			]),
 
 			E('div', { 'class': 're-card' }, [
-				E('div', { 'class': 're-card-title' }, _('选择运行时')),
+				E('div', { 'class': 're-card-head' }, [
+					E('div', { 'class': 're-card-title' }, _('选择运行时')),
+					E('div', { 'class': 're-head-btns' }, [
+						E('button', { 'class': 'btn cbi-button re-mini', id: 're-check-all' }, _('全选')),
+						E('button', { 'class': 'btn cbi-button re-mini', id: 're-check-none' }, _('全不选'))
+					])
+				]),
 				E('div', { 'class': 're-rows' }, rows)
 			]),
 
@@ -139,7 +195,7 @@ return view.extend({
 					])
 				]),
 				E('div', { 'class': 're-hint' },
-					_('覆盖重装会先删除对应组件目录（Python 的 pip 包、Go 模块缓存、cargo 与 zig 缓存一并清空）再重新下载，仅对该组件生效。'))
+					_('覆盖重装会先删除对应组件目录（Python 的 pip 包、Go 模块缓存、cargo 与 zig 缓存一并清空）再重新下载，仅对该组件生效。Java 切换 LTS 版本时会自动替换旧版本。'))
 			]),
 
 			E('div', { 'class': 're-actions' }, [
@@ -162,7 +218,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.7'
+					_('作者') + ' 一叶秋枫　·　v1.0.8'
 				])
 			])
 		]);
@@ -184,15 +240,21 @@ return view.extend({
 			'.re-intro{opacity:.75;margin:-.4em 0 1em;line-height:1.6}',
 			'.re-card{border:1px solid rgba(127,127,127,.28);border-radius:8px;padding:14px 16px;margin-bottom:14px}',
 			'.re-card-title{font-weight:600;margin-bottom:10px}',
+			'.re-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}',
+			'.re-card-head .re-card-title{margin-bottom:0}',
+			'.re-head-btns{display:flex;gap:8px;flex-shrink:0}',
+			'.re-mini{padding:1px 10px;font-size:.85em;line-height:1.8}',
 			'#re-disk{width:100%;max-width:100%}',
 			'#re-mirror{width:100%;box-sizing:border-box}',
 			'.re-page .re-card select,.re-page .re-card .cbi-input-select{width:100%!important;max-width:100%;box-sizing:border-box;display:block}',
+			'.re-page .re-card select.re-java-sel{width:auto!important;min-width:132px;display:inline-block;padding:1px 6px;height:auto;font-size:.88em;margin:0}',
 			'.re-hint{opacity:.7;font-size:.92em;margin-top:6px;line-height:1.55}',
 			'.re-row{display:flex;align-items:flex-start;gap:12px;padding:10px 4px;border-top:1px solid rgba(127,127,127,.15)}',
 			'.re-row:first-child{border-top:0}',
 			'.re-row-main{flex:1;min-width:0}',
 			'.re-row-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
 			'.re-ver{font-size:.86em;opacity:.7}',
+			'.re-desc-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}',
 			'.re-desc{font-size:.9em;opacity:.75;margin-top:3px}',
 			'.re-size{font-size:.85em;opacity:.6;margin-top:2px}',
 			'.re-badge{font-size:.76em;padding:1px 7px;border-radius:10px;background:rgba(127,127,127,.18)}',
@@ -226,6 +288,13 @@ return view.extend({
 		if (box) box.style.display = show ? '' : 'none';
 	},
 
+	toggleAll: function(on) {
+		document.querySelectorAll('input[type=checkbox][data-comp]').forEach(function(c) {
+			c.checked = on;
+		});
+		this.setMsg(on ? _('已勾选全部运行时') : _('已取消全部勾选'));
+	},
+
 	bind: function() {
 		var self = this;
 
@@ -238,6 +307,18 @@ return view.extend({
 				if (t) t.textContent = p ? (_('将安装到') + ' ' + self.state.path) : _('未检测到可用磁盘');
 			});
 		}
+
+		var ca = document.getElementById('re-check-all');
+		if (ca) ca.addEventListener('click', function(ev) {
+			ev.preventDefault();
+			self.toggleAll(true);
+		});
+
+		var cn = document.getElementById('re-check-none');
+		if (cn) cn.addEventListener('click', function(ev) {
+			ev.preventDefault();
+			self.toggleAll(false);
+		});
 
 		var btn = document.getElementById('re-install');
 		if (btn) btn.addEventListener('click', function() { self.doInstall(); });
@@ -252,6 +333,15 @@ return view.extend({
 				self.doUninstall(b.getAttribute('data-comp'));
 			});
 		});
+
+		// 行外层是 <label>，点下拉框不能再触发行勾选
+		var jselEl = document.getElementById('re-java-sel');
+		if (jselEl) {
+			['click', 'mousedown', 'mouseup'].forEach(function(evt) {
+				jselEl.addEventListener(evt, function(ev) { ev.stopPropagation(); });
+			});
+			jselEl.addEventListener('change', function() { self.saveJava(jselEl.value); });
+		}
 
 		var mi = document.getElementById('re-mirror');
 		if (mi) {
@@ -294,6 +384,40 @@ return view.extend({
 		}).catch(function(e) {
 			self.setMsg(_('下载源保存失败：') + e, true);
 		});
+	},
+
+	saveJava: function(v) {
+		var self = this;
+		fs.exec('/usr/libexec/runtime-env/setjava.sh', [v]).then(function(res) {
+			var r = {};
+			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
+			if (r.ok === false) {
+				self.setMsg(r.msg || _('JDK 版本保存失败'), true);
+				return;
+			}
+			self.state.javaSel = r.v || v;
+			self.applyJava(r);
+			var j = ((self.state.status || {}).comps || []).find(function(x) { return x.name === 'java'; }) || {};
+			if (j.installed && j.version && r.ver && j.version !== r.ver)
+				self.setMsg(_('已选择 JDK') + ' ' + self.state.javaSel + _(' LTS，点「开始安装」会替换当前已装的 ') + j.version);
+			else
+				self.setMsg(_('已选择 JDK') + ' ' + self.state.javaSel + _(' LTS（') + (r.ver || '') + _('）'));
+		}).catch(function(e) {
+			self.setMsg(_('JDK 版本保存失败：') + e, true);
+		});
+	},
+
+	applyJava: function(info) {
+		var v = (info && info.v) || this.state.javaSel;
+		var ver = document.getElementById('re-java-ver');
+		if (ver) ver.textContent = 'JDK ' + v + ' LTS';
+		var desc = document.getElementById('re-java-desc');
+		if (desc) desc.textContent = ((info && info.vnd) || 'OpenJDK') + _(' musl 构建') + '（JDK ' + v + ' LTS）';
+		var size = document.getElementById('re-java-size');
+		if (size) {
+			var j = ((this.state.status || {}).comps || []).find(function(x) { return x.name === 'java'; }) || {};
+			size.textContent = this.javaSizeLine(info, j);
+		}
 	},
 
 	doInstall: function() {
@@ -379,6 +503,7 @@ return view.extend({
 			this.execJSON('/usr/libexec/runtime-env/status.sh')
 		]).then(function(d) {
 			var st = d[1] || {};
+			self.state.status = st;
 			COMPS.forEach(function(c) {
 				var s = (st.comps || []).find(function(x) { return x.name === c.name; }) || {};
 				var row = document.querySelector('.re-row[data-comp="' + c.name + '"]');
@@ -391,6 +516,15 @@ return view.extend({
 				var btn = row.querySelector('.re-uninst');
 				if (btn) btn.disabled = !s.installed;
 			});
+			// Java 行按最新状态刷新描述与体积
+			var jselEl = document.getElementById('re-java-sel');
+			var selV = st.java && st.java.sel ? st.java.sel : self.state.javaSel;
+			self.state.javaSel = selV;
+			if (jselEl && selV) jselEl.value = selV;
+			if (st.java) {
+				var m = (st.java.lts || []).filter(function(x) { return x.v === selV; })[0] || {};
+				self.applyJava({ v: selV, vnd: m.vnd, size: m.size });
+			}
 		}).catch(function() {});
 	},
 

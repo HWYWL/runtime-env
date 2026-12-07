@@ -8,6 +8,9 @@
 
 ![应用页面](docs/screenshots/rtenv-final.png)
 
+<sub>上图为 iStoreOS 25.12（aarch64）实机；x86_64 上的原生 OpenWrt 24.10 页面见
+[docs/screenshots/rtenv-x86.png](docs/screenshots/rtenv-x86.png)。</sub>
+
 ## 为什么需要它
 
 路由器上的 OpenWrt 是 **musl libc** 环境，官方发布的 Python / Node / Java 二进制几乎都是 glibc 版，直接拿过来跑不起来；
@@ -24,7 +27,8 @@
 
 | 能力 | 说明 |
 |---|---|
-| 六运行时 | Python / Node.js / Go / Rust / Zig / Java，可任意勾选 |
+| 六运行时 | Python / Node.js / Go / Rust / Zig / Java，可任意勾选，「全选 / 全不选」一键切换 |
+| JDK 可选 | Java 可在 JDK 8 / 11 / 17 / 21 / 25（最新 LTS）之间切换，两个架构都有 musl 原生构建 |
 | 全自动 | 应用装好后自动开始在后台下载安装，页面实时滚动日志 |
 | 磁盘自选 | 下拉列出所有分区（容量、可用、文件系统），默认空闲最多 |
 | 镜像优先 | 每个组件内置多个下载源，逐个尝试，SHA256 校验通过才采用 |
@@ -42,7 +46,7 @@
 | Go | 1.27.4（官方静态） | ≈277 MB | ✅ | ✅ |
 | Rust | stable（rustup minimal，musl + `rust-lld`） | ≈810 MB | ✅ | ✅ |
 | Zig | 0.17.1（官方） | ≈475 MB | ✅ | ✅ |
-| Java | OpenJDK 25.0.5.1+2 LTS（Temurin, alpine/musl） | ≈298 MB | ✅ | ✅ |
+| Java | 可选 JDK 8 / 11 / 17 / 21 / 25 LTS（Azul Zulu / Temurin, musl） | 260–500 MB | ✅ | ✅ |
 
 系统要求：root 权限、≥512 MB 内存、目标磁盘 ≥ 预计体积 + 10%。
 
@@ -60,6 +64,19 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 | iStore 元数据 | `/usr/lib/opkg/meta/<name>.json` | `/lib/apk/meta/<name>.json` |
 | iStore 软链 | `/tmp/run/istore-meta → /usr/lib/opkg` | `/tmp/run/istore-meta → /lib/apk` |
 
+### 原生 OpenWrt 与 iStoreOS 的差异（已自动适配）
+
+本应用不依赖 iStore 也能跑在**原生 OpenWrt**（24.10+ / 25.x）上，实测包括 x86_64 与 aarch64：
+
+| 差异点 | 处理方式 |
+|---|---|
+| 原生 OpenWrt 的 LuCI 不再加载 Lua 控制器 | 额外投递 `/usr/share/luci/menu.d/luci-app-runtime-env.json`，老版 LuCI 仍走 Lua 控制器 |
+| 默认不带 `curl` | 自动装 `curl`，装不上就用 busybox 的 `wget` 下载 |
+| busybox 的 `tar` 不支持 `-J`（xz） | 自动装 `xz`，改用 `xz -dc | tar -xf -` 解包 |
+| Node.js 的 musl 构建动态依赖 libstdc++ | 自动装 `libstdcpp6` |
+| 没有 `stat` 命令 | pip 包装脚本修复改用 `wc -c` 取文件大小 |
+| 软件包索引在 `/var`（重启清空） | 装包失败时自动 `opkg update` 后重试 |
+
 安装包会**在两处各放一份 meta json**，由系统各读自己那份；安装器开头的横幅会打印 `包管理：opkg` 或 `包管理：apk`，方便确认走了哪条分支。
 两个平台都已实机验证：iStoreOS 25.12.6（apk）与 iStoreOS 24.10.8（opkg）。
 
@@ -72,21 +89,21 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.7.run
-chmod +x runtime-env-1.0.7.run
-./runtime-env-1.0.7.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.8.run
+chmod +x runtime-env-1.0.8.run
+./runtime-env-1.0.8.run
 ```
 
 装完会自动在后台开始下载六个运行时（已装好的自动跳过）。如果只想先装界面：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.7.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.8.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.7.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.8.run
 ```
 
 ## 使用
@@ -94,7 +111,8 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.7.run
 打开 **LuCI → 服务 → 运行时环境**（或 iStore → 已安装 → 打开）：
 
 1. 「安装位置」选择磁盘 —— 默认已选剩余空间最多的分区；
-2. 勾选需要的运行时（默认全选）；
+2. 勾选需要的运行时（默认全选）——标题右侧的「全选 / 全不选」可一键切换；
+   Java 行右侧的下拉框可选 JDK 8 / 11 / 17 / 21 / 25，切换后再次安装会自动替换旧版本；
 3. 「已安装组件处理」选 **跳过**（默认）或 **覆盖重装** —— 覆盖会先删除该组件目录，再重新下载；
 4. 点「开始安装」，日志会自动滚动到结束；
 5. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
@@ -114,7 +132,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.7.run
 ├── go/  go-path/    Go + GOPATH/GOCACHE（GOPROXY=goproxy.cn）
 ├── rustup/ cargo/   Rust 工具链 + cargo（rsproxy 源，链接器 rust-lld）
 ├── zig/ zig-cache/  Zig + 全局缓存目录
-└── java/            OpenJDK 25 LTS
+└── java/            OpenJDK LTS（版本由界面下拉框决定）
 ```
 
 ## 下载源
@@ -126,7 +144,8 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.7.run
 | Go | 阿里云镜像 → 中科大镜像 |
 | Rust | rsproxy.cn → static.rust-lang.org |
 | Zig | ziglang.org |
-| Java | GitHub Releases（adoptium/temurin25-binaries）→ gh-proxy |
+| Java 21 / 25 | GitHub Releases（adoptium/temurin*-binaries, alpine/musl）→ gh-proxy |
+| Java 8 / 11 / 17 | cdn.azul.com（Zulu musl，唯一提供 aarch64 构建的来源） |
 
 所有包都用内置 SHA256 校验（见 `src/payload/usr/libexec/runtime-env/versions.conf`），校验不通过会自动换下一个源，
 所以镜像地址填错也不会装出坏包。
@@ -134,7 +153,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.7.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.7
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.8
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`。
@@ -148,7 +167,7 @@ https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.7
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.7.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.8.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，

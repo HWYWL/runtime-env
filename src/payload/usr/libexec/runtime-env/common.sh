@@ -67,6 +67,15 @@ rt_free_mb() {
 	printf '%s' "${f:-0}" | awk '{printf "%d", $1/1024}'
 }
 
+# 所选 JDK LTS 版本（8/11/17/21/25）：环境变量优先，其次 uci，留空则由 install.sh 取默认
+rt_java_ver() {
+	if [ -n "$RTENV_JAVA_VER" ]; then
+		echo "$RTENV_JAVA_VER"
+		return
+	fi
+	uci -q get runtime_env.@runtime_env[0].java_ver 2>/dev/null
+}
+
 # 自定义镜像根地址（可选）：uci runtime_env.mirror 或环境变量 RTENV_MIRROR
 # 约定：镜像根下直接放各安装包，文件名与官方一致（rustup-init 例外，见 install.sh）
 rt_mirror() {
@@ -86,6 +95,22 @@ rt_urls() {
 	printf '%s\n' "$*"
 }
 
+# 统一下载原语：优先 curl（支持重试/断点），系统没装 curl 时退回 busybox wget
+# 原生 OpenWrt 镜像不带 curl，iStoreOS 等则自带，这里两种都要能用
+rt_has_curl() { command -v curl >/dev/null 2>&1; }
+
+rt_fetch() {
+	local u="$1" out="$2"
+	if rt_has_curl; then
+		# 速度过低（<8KB/s 持续 60s）直接判失败，避免卡在慢源上耗尽时间
+		curl -fsSL --retry 1 --retry-delay 2 --connect-timeout 15 \
+			--speed-limit 8192 --speed-time 60 --max-time 3600 \
+			-o "$out" "$u" 2>/dev/null
+	else
+		wget -q -O "$out" -T 60 "$u" 2>/dev/null
+	fi
+}
+
 # rt_download <候选地址列表（空格分隔）> <输出文件> <sha256|空> <描述>
 # 按顺序逐个尝试，SHA256 通过即采用；全部失败才报错
 rt_download() {
@@ -97,8 +122,7 @@ rt_download() {
 	for u in $urls; do
 		log "      源 $u"
 		t0=$(date +%s)
-		if ! curl -fsSL --retry 1 --retry-delay 2 --connect-timeout 15 --max-time 3600 \
-			-o "$out.part" "$u" 2>/dev/null; then
+		if ! rt_fetch "$u" "$out.part"; then
 			warn "该源不可用，换下一个"
 			rm -f "$out.part"
 			continue
@@ -134,6 +158,21 @@ rt_download() {
 }
 
 # rt_extract <文件> <目标目录> <strip|no>
+# 注意：原生 OpenWrt 的 busybox tar 不支持 -J（xz），需要 xz 命令配合管道解包
+rt_untar_xz() {
+	local f="$1" dest="$2"
+	if tar -xJf "$f" -C "$dest" 2>/dev/null; then
+		return 0
+	fi
+	if command -v xz >/dev/null 2>&1; then
+		xz -dc "$f" | tar -xf - -C "$dest"
+	elif command -v unxz >/dev/null 2>&1; then
+		unxz -c "$f" | tar -xf - -C "$dest"
+	else
+		return 1
+	fi
+}
+
 rt_extract() {
 	local f="$1" dest="$2" strip="$3" inner
 	mkdir -p "$dest"
@@ -141,7 +180,10 @@ rt_extract() {
 	mkdir -p "$RTENV_TMP/x"
 	rm -rf "$RTENV_TMP/x"/*
 	case "$f" in
-		*.tar.xz) tar -xJf "$f" -C "$RTENV_TMP/x" || die "解包失败：$f" ;;
+		*.tar.xz)
+			rt_untar_xz "$f" "$RTENV_TMP/x" \
+				|| die "解包失败：$f（系统缺少 xz，可先安装 xz-utils）"
+			;;
 		*.tar.gz|*.tgz) tar -xzf "$f" -C "$RTENV_TMP/x" || die "解包失败：$f" ;;
 		*) die "不支持的包格式：$f" ;;
 	esac
@@ -240,6 +282,28 @@ rt_pkg_remove() {
 	else
 		opkg remove --force-depends "$@" >/dev/null 2>&1
 	fi
+}
+
+rt_pkg_update() {
+	if [ "$(rt_pkgmgr)" = "apk" ]; then
+		apk update >/dev/null 2>&1
+	else
+		opkg update >/dev/null 2>&1
+	fi
+}
+
+# 装包：已装跳过；首次失败时刷新索引（OpenWrt 的索引在 /var，重启即清空）再试一次
+rt_pkg_ensure() {
+	local p
+	for p in "$@"; do
+		rt_pkg_installed "$p" && continue
+		rt_pkg_install "$p" && continue
+		log "刷新软件包索引后重试安装 $p"
+		rt_pkg_update
+		rt_pkg_installed "$p" && continue
+		rt_pkg_install "$p" || return 1
+	done
+	return 0
 }
 
 # 根据已安装内容生成统一的 PATH / 环境文件
