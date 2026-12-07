@@ -162,7 +162,8 @@ return view.extend({
 			]);
 
 			return E('label', { 'class': 're-row', 'data-comp': c.name }, [
-				E('input', { type: 'checkbox', checked: true, 'data-comp': c.name }),
+				// 默认全部不勾选：运行时动辄上百 MB，由用户按需勾选，避免误点「开始安装」批量下载
+				E('input', { type: 'checkbox', 'data-comp': c.name }),
 				E('div', { 'class': 're-row-main' }, [
 					E('div', { 'class': 're-row-title' }, [
 						E('b', {}, c.title),
@@ -278,7 +279,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.16'
+					_('作者') + ' 一叶秋枫　·　v1.0.17'
 				])
 			])
 		]);
