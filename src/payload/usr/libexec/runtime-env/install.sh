@@ -480,6 +480,7 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 	export RT_PROG_EXPECT
 	rt_prog prep 0 "准备安装 $c（$RT_PROG_IDX / $RT_PROG_TOTAL）"
 	# 每个组件放子 shell 里跑：单个组件 die 不会中断整批安装
+	cok=1
 	(
 		case "$c" in
 			python) install_python ;;
@@ -491,13 +492,17 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 			*) warn "未知组件：$c"; exit 1 ;;
 		esac
 	) || {
+		cok=0
 		warn "组件 $c 安装失败，继续其余组件"
 		FAILED="$FAILED $c"
 		RT_PROG_FAILED="$RT_PROG_FAILED,$c"
 		rt_prog fail 0 "$c 安装失败，继续其余组件"
 	}
-	RT_PROG_DONE="$RT_PROG_DONE,$c"
-	rt_prog prep 100 "$c 处理结束（$RT_PROG_IDX / $RT_PROG_TOTAL）"
+	# 只有真正装成的组件才算完成，否则失败组件会同时出现在 done 与 failed 里
+	if [ "$cok" = 1 ]; then
+		RT_PROG_DONE="$RT_PROG_DONE,$c"
+		rt_prog prep 100 "$c 处理结束（$RT_PROG_IDX / $RT_PROG_TOTAL）"
+	fi
 done
 RT_PROG_FAILED=$(printf '%s' "$RT_PROG_FAILED" | sed 's/^,//')
 RT_PROG_DONE=$(printf '%s' "$RT_PROG_DONE" | sed 's/^,//')

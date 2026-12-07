@@ -245,7 +245,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.10'
+					_('作者') + ' 一叶秋枫　·　v1.0.11'
 				])
 			])
 		]);
