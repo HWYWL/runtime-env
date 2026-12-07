@@ -8,27 +8,21 @@
 
 ![应用页面](docs/screenshots/rtenv-final.png)
 
-<sub>上图为 iStoreOS 25.12（aarch64）实机；x86_64 上的原生 OpenWrt 24.10 页面见
-[docs/screenshots/rtenv-x86.png](docs/screenshots/rtenv-x86.png)。
+<sub>上图为 ImmortalWrt 25.12（aarch64）实机。左栏里「运行时环境」是商店里 mise 的那个应用，
+本应用叫「运行环境安装器」，两者并存不重名；x86_64 原生 OpenWrt 24.10 页面见
+[docs/screenshots/rtenv-x86.png](docs/screenshots/rtenv-x86.png)。</sub>
 
-<sub>安装过程中的实时进度（每个运行时一行、顶部一条整体进度，说明当前在下载还是解压）：
+<sub>安装过程中的实时进度：每个运行时一行进度条 + 顶部一条整体进度，日志区逐行显示当前在下载还是解压：
 [docs/screenshots/rtenv-progress.png](docs/screenshots/rtenv-progress.png)。</sub>
 
-<sub>想中途停下就点「停止安装」：已装完的组件保留，未完成的再点「开始安装」续装：
-[docs/screenshots/rtenv-stop.png](docs/screenshots/rtenv-stop.png)。</sub>
+<sub>想中途停下就点「停止安装」，已装完的组件保留，未完成的再点「开始安装」续装。
+已装组件的版本可以在行内下拉框切换（Python 3.11–3.15、Node 22/24/26、JDK 8/11/17/21/25、
+Deno 2.8/2.9、PHP 8.2–8.6），所选与已装不一致时会提示「点开始安装会替换」。</sub>
 
-<sub>Python / Node.js / Java 都可以在行内下拉框里切换版本，选中的版本与当前已装不一致时会提示替换：
-[docs/screenshots/rtenv-versions.png](docs/screenshots/rtenv-versions.png)。</sub>
-
-<sub>v1.0.13 起新增 Deno（2.8 / 2.9）、Bun（1.4.x）、LuaJIT（2.1），同样支持行内选版本：
-[docs/screenshots/rtenv-denobun.png](docs/screenshots/rtenv-denobun.png)。</sub>
-
-<sub>v1.0.16 起新增 PHP（8.2 / 8.3 / 8.4 / 8.5 / 8.6 可选，8.6 因上游暂无静态构建改用 Alpine musl 版本）：
+<sub>v1.0.13 起新增 Deno（2.8 / 2.9）、Bun（1.4.x）、LuaJIT（2.1）；v1.0.16 起新增 PHP（8.2–8.6，8.6 因上游暂无静态构建改用 Alpine musl 版本）：
 [docs/screenshots/rtenv-php.png](docs/screenshots/rtenv-php.png)。</sub>
 
-<sub>界面自带样式，不随 LuCI 主题变化：下面是同一页面在 `bootstrap-dark` 深色主题下的样子，
-卡片、按钮、下拉框、字号与浅色主题完全一致。
-[docs/screenshots/rtenv-theme-dark.png](docs/screenshots/rtenv-theme-dark.png)。</sub>
+<sub>界面自带样式，不随 LuCI 主题变化：换主题、开深色模式时，卡片、按钮、下拉框、字号保持一致。</sub>
 
 ## 和商店里那个「运行时环境」有什么不同
 
