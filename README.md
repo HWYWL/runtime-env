@@ -36,6 +36,10 @@ iStore 里另有一个叫 **「运行时环境」** 的应用（mise，*Persiste
 | 体积控制 | 运行时本体不占系统分区，可选盘、可单组件卸载 | 装在用户目录，随用户目录所在分区 |
 | 安装方式 | 应用内勾选 + 实时进度条，支持随时停止、断点续装 | 命令行 / 应用内按工具安装 |
 
+> **固件兼容性**：自带图形界面需要新版 LuCI（JS 界面，OpenWrt 21.02 及之后的官方版、ImmortalWrt、iStoreOS 等）。
+> 仍在使用旧版 Lua LuCI 的第三方固件（如 QWRT）装上后，「服务 → 运行环境安装器」会显示状态页并给出命令行用法，
+> 不会影响 LuCI 其它页面（v1.0.18 及更早版本在这种固件上会导致整站 500，请升级到 v1.0.19）。
+
 > **v1.0.18 改名说明**：本应用原名「运行时环境增强」，与 mise 的「运行时环境」在「服务」菜单里只差两个字，
 > 装上后会出现两个几乎同名的入口。现统一改为「运行环境安装器 / Runtime Installer」，
 > 包名也改为 `luci-app-runtime-installer`，旧版升级会自动迁移设置并清理旧入口。
@@ -128,28 +132,28 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-installer-1.0.18.run
-chmod +x runtime-installer-1.0.18.run
-./runtime-installer-1.0.18.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-installer-1.0.19.run
+chmod +x runtime-installer-1.0.19.run
+./runtime-installer-1.0.19.run
 ```
 
 装完会自动补装缺失的运行时。**升级时六个都装过就只换程序与界面，不下载任何运行时**（已装的不会被删）。
 如果只想先装界面、什么都别下载：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-installer-1.0.18.run
+RTENV_NO_AUTOSTART=1 ./runtime-installer-1.0.19.run
 ```
 
 需要像以前一样全量覆盖重装（删旧目录再下）：
 
 ```sh
-RTENV_FORCE=1 ./runtime-installer-1.0.18.run
+RTENV_FORCE=1 ./runtime-installer-1.0.19.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-installer-1.0.18.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-installer-1.0.19.run
 ```
 
 ## 使用
@@ -213,7 +217,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-installer-1.0.18.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.18
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.19
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`；
@@ -229,7 +233,7 @@ Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linu
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-installer-1.0.18.run（+ .sha256）
+# 产物：dist/runtime-installer-1.0.19.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，

@@ -16,7 +16,7 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.18
+VER=1.0.19
 echo "=============================================="
 echo " 运行环境安装器 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
@@ -95,6 +95,13 @@ echo ""
 echo "安装完成。"
 echo "  入口一： LuCI → 服务 → 运行环境安装器"
 echo "  入口二： iStore → 已安装 → 运行环境安装器 → 打开"
+LUA_LUCI=0
+if [ ! -f /www/luci-static/resources/luci.js ]; then
+	LUA_LUCI=1
+	echo ""
+	echo "注意：本固件的 LuCI 是旧版（Lua 界面），本应用只能显示状态，图形化安装/切换版本不可用。"
+	echo "      命令行安装： /usr/libexec/runtime-installer/start.sh <安装目录> python,nodejs"
+fi
 echo ""
 
 # ---------------------------------------------------------------
@@ -104,7 +111,11 @@ echo ""
 #  · 完全不动运行时：RTENV_NO_AUTOSTART=1 ./xxx.run
 # ---------------------------------------------------------------
 if [ "${RTENV_NO_AUTOSTART:-0}" = "1" ]; then
-	echo "已跳过自动下载（RTENV_NO_AUTOSTART=1）。打开页面点「开始安装」即可。"
+	if [ "${LUA_LUCI:-0}" = "1" ]; then
+		echo "已跳过自动下载（RTENV_NO_AUTOSTART=1）。用上面的 start.sh 命令安装即可。"
+	else
+		echo "已跳过自动下载（RTENV_NO_AUTOSTART=1）。打开页面点「开始安装」即可。"
+	fi
 	echo ""
 	exit 0
 fi
