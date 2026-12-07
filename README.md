@@ -1,0 +1,152 @@
+# 运行时环境增强 · Runtime Environments Plus
+
+[![Release](https://img.shields.io/github/v/release/HWYWL/runtime-env?color=2ea043)](https://github.com/HWYWL/runtime-env/releases)
+[![License](https://img.shields.io/github/license/HWYWL/runtime-env?color=blue)](LICENSE)
+
+面向 **OpenWrt 24.10+ / 25.x** 的 iStore 应用。一键把 Python、Node.js、Go、Rust、Zig、Java 安装到你指定的磁盘，
+自动完成国内镜像、缓存目录、PATH 和编译器配置，装完即可用 —— 不需要交叉编译，不需要手工解压。
+
+![应用页面](docs/screenshots/rtenv-final.png)
+
+## 为什么需要它
+
+路由器上的 OpenWrt 是 **musl libc** 环境，官方发布的 Python / Node / Java 二进制几乎都是 glibc 版，直接拿过来跑不起来；
+而系统分区（overlay）通常只有几十到几百 MB，六个运行时全装进去能把路由器的系统分区撑爆。
+
+这个应用解决三件事：
+
+1. **选对二进制** —— 只用 musl 版本：python-build-standalone（musl）、Node 官方 unofficial-builds（musl）、
+   Adoptium Temurin（alpine = musl）、Rust `*-unknown-linux-musl` 工具链、Go/Zig 官方静态构建；
+2. **装到大分区** —— 自动列出所有可写磁盘（含 `/opt` 回退），默认选中剩余空间最多的那个；
+3. **装完就能用** —— 镜像源、pip/npm/cargo 缓存目录、`/usr/bin` 软链、`/etc/profile.d` 环境变量、Rust 的 `rust-lld` 链接器全部配好。
+
+## 特性
+
+| 能力 | 说明 |
+|---|---|
+| 六运行时 | Python / Node.js / Go / Rust / Zig / Java，可任意勾选 |
+| 全自动 | 应用装好后自动开始在后台下载安装，页面实时滚动日志 |
+| 磁盘自选 | 下拉列出所有分区（容量、可用、文件系统），默认空闲最多 |
+| 镜像优先 | 每个组件内置多个下载源，逐个尝试，SHA256 校验通过才采用 |
+| 自定义镜像 | 填一个镜像根地址（Gitee / 自建 NAS / 本地 HTTP），优先从它下载，失败自动回退 |
+| 幂等 | 已装组件自动跳过；`RTENV_FORCE=1` 可强制重装 |
+| 可单独卸载 | 每个运行时独立卸载，应用卸载后运行时仍可用 |
+
+## 支持矩阵
+
+| 运行时 | 版本 | 安装后体积 | aarch64 | x86_64 |
+|---|---|---:|---|---|
+| Python | 3.13.18（python-build-standalone, musl） | ≈160 MB | ✅ | ✅ |
+| Node.js | v26.13.1（unofficial-builds, musl） | ≈232 MB | ✅ | ✅ |
+| Go | 1.27.4（官方静态） | ≈277 MB | ✅ | ✅ |
+| Rust | stable（rustup minimal，musl + `rust-lld`） | ≈810 MB | ✅ | ✅ |
+| Zig | 0.17.1（官方） | ≈475 MB | ✅ | ✅ |
+| Java | OpenJDK 25.0.5.1+2 LTS（Temurin, alpine/musl） | ≈298 MB | ✅ | ✅ |
+
+系统要求：root 权限、≥512 MB 内存、目标磁盘 ≥ 预计体积 + 10%。apk（25.x）与 opkg（24.10）固件均可用。
+
+## 安装
+
+### 方式一：iStore 商店
+
+在 iStore 里搜索「运行时环境增强」安装即可（商店卡片的官网按钮指向本仓库）。
+
+### 方式二：命令行安装 `.run`
+
+```sh
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.5.run
+chmod +x runtime-env-1.0.5.run
+./runtime-env-1.0.5.run
+```
+
+装完会自动在后台开始下载六个运行时（已装好的自动跳过）。如果只想先装界面：
+
+```sh
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.5.run
+```
+
+### 方式三：装到指定目录
+
+```sh
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.5.run
+```
+
+## 使用
+
+打开 **LuCI → 服务 → 运行时环境**（或 iStore → 已安装 → 打开）：
+
+1. 「安装位置」选择磁盘 —— 默认已选剩余空间最多的分区；
+2. 勾选需要的运行时（默认全选）；
+3. 点「开始安装」，日志会自动滚动到结束；
+4. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
+
+安装后的目录结构（以 `/mnt/data/dev-env` 为例）：
+
+```
+/mnt/data/dev-env/
+├── python/          Python 3.13 + pip（缓存、pip.conf 已指向阿里源）
+├── nodejs/          Node.js + npm（registry 已指向 npmmirror）
+├── go/  go-path/    Go + GOPATH/GOCACHE（GOPROXY=goproxy.cn）
+├── rustup/ cargo/   Rust 工具链 + cargo（rsproxy 源，链接器 rust-lld）
+├── zig/ zig-cache/  Zig + 全局缓存目录
+└── java/            OpenJDK 25 LTS
+```
+
+## 下载源
+
+| 组件 | 默认源（按顺序尝试） |
+|---|---|
+| Python | gh-proxy → GitHub Releases（astral-sh/python-build-standalone） |
+| Node.js | unofficial-builds.nodejs.org（musl 唯一官方来源，国内无镜像） |
+| Go | 阿里云镜像 → 中科大镜像 |
+| Rust | rsproxy.cn → static.rust-lang.org |
+| Zig | ziglang.org |
+| Java | GitHub Releases（adoptium/temurin25-binaries）→ gh-proxy |
+
+所有包都用内置 SHA256 校验（见 `src/payload/usr/libexec/runtime-env/versions.conf`），校验不通过会自动换下一个源，
+所以镜像地址填错也不会装出坏包。
+
+**自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
+
+```
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.5
+```
+
+镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`。
+也可以直接写 `uci runtime_env.@runtime_env[0].mirror='http://192.168.1.10:8899'`。
+
+![自定义下载源](docs/screenshots/rtenv-mirror.png)
+
+## 构建
+
+源码即 `src/`：`header.sh` 是自解压头，`payload/` 是要落到根目录的文件树。
+
+```sh
+./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
+# 产物：dist/runtime-env-1.0.5.run（+ .sha256）
+```
+
+`.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，
+安装时解包到自己身上再 `tar -xzf` 到 `/`。源码里的 `HWYWL/runtime-env` 占位符在构建时替换为真实仓库地址。
+
+## 常见问题
+
+**Q：为什么一定要 musl 版？**
+OpenWrt 用的是 musl libc，glibc 二进制会直接报 `not found`（缺 ld-linux）。本应用只选 musl 构建。
+
+**Q：能装到 U 盘 / NAS 挂载点吗？**
+可以，只要能写且剩余空间够，下拉里会出现。注意卸载前别拔盘。
+
+**Q：Rust 为什么要装 `rust-lld`？**
+musl 目标默认用 `cc` 当链接器，路由器上通常没有可用的 gcc/binutils，所以配置 `[target.*-musl] linker = "rust-lld"`，
+并用工具链自带的 `rust-lld` 建软链，`cargo build` 开箱可用。
+
+**Q：为什么 Gitee 镜像里没有 Java / rustc？**
+Gitee Release 单个附件上限 100 MB，Java（133 MB）和 rustc（112 MB / 105 MB）超限，需要分卷或继续走官方源。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 一叶秋枫
+
+第三方运行时分别遵循其各自的许可证（Python PSF、Node.js MIT、Go BSD-3-Clause、Rust MIT/Apache-2.0、
+Zig MIT、OpenJDK GPLv2+CE）。

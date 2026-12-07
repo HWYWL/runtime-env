@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+*.png binary
+*.x86_64 binary
+*.run binary
+*.tgz binary

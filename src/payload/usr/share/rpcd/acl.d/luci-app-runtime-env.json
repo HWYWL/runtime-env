@@ -1,0 +1,61 @@
+{
+	"luci-app-runtime-env": {
+		"description": "Grant access to runtime-env service scripts",
+		"read": {
+			"file": {
+				"/usr/libexec/runtime-env/detect.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/status.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/log.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/start.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/uninstall.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/remove-app.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/setmirror.sh": [
+					"exec"
+				]
+			},
+			"uci": [
+				"runtime_env"
+			]
+		},
+		"write": {
+			"file": {
+				"/usr/libexec/runtime-env/detect.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/status.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/log.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/start.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/uninstall.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/remove-app.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/setmirror.sh": [
+					"exec"
+				]
+			},
+			"uci": [
+				"runtime_env"
+			]
+		}
+	}
+}
