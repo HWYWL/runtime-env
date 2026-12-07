@@ -23,6 +23,9 @@
 <sub>v1.0.13 起新增 Deno（2.8 / 2.9）、Bun（1.4.x）、LuaJIT（2.1），同样支持行内选版本：
 [docs/screenshots/rtenv-denobun.png](docs/screenshots/rtenv-denobun.png)。</sub>
 
+<sub>v1.0.16 起新增 PHP（8.2 / 8.3 / 8.4 / 8.5 / 8.6 可选，8.6 因上游暂无静态构建改用 Alpine musl 版本）：
+[docs/screenshots/rtenv-php.png](docs/screenshots/rtenv-php.png)。</sub>
+
 <sub>界面自带样式，不随 LuCI 主题变化：下面是同一页面在 `bootstrap-dark` 深色主题下的样子，
 卡片、按钮、下拉框、字号与浅色主题完全一致。
 [docs/screenshots/rtenv-theme-dark.png](docs/screenshots/rtenv-theme-dark.png)。</sub>
