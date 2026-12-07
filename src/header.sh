@@ -41,9 +41,13 @@ chown -R root:root /usr/libexec/runtime-installer /usr/libexec/istorea/runtime-i
 	/www/luci-static/resources/view/runtime-installer \
 	/www/luci-static/resources/app-icons/runtime-installer.png 2>/dev/null || true
 
-# 两套 meta 目录都规范化权限（apk 与 opkg 各一份 json，各自系统只读自己那份）
+# 两套 meta 目录都规范化权限（apk 与 opkg 各一份 json，各自系统只读自己那份），
+# 并把版本号改成当前安装包版本，iStore 卡片与「已安装」列表才会显示正确版本
 for d in /lib/apk /usr/lib/opkg; do
-	[ -f "$d/meta/runtime-installer.json" ] && chown root:root "$d/meta/runtime-installer.json" 2>/dev/null
+	f="$d/meta/runtime-installer.json"
+	[ -f "$f" ] || continue
+	sed -i 's/"version": *"[^"]*"/"version": "'"$VER"'"/' "$f" 2>/dev/null || true
+	chown root:root "$f" 2>/dev/null
 done
 
 # 新装/升级 ACL 后必须让 rpcd 重新加载，否则前端 fs.exec 会被拒绝
