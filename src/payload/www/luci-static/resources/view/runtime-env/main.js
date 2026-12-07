@@ -162,7 +162,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.6'
+					_('作者') + ' 一叶秋枫　·　v1.0.7'
 				])
 			])
 		]);

@@ -6,12 +6,22 @@ set -e
 
 [ "$(id -u)" = "0" ] || { echo "请以 root 运行"; exit 1; }
 
-VER=1.0.6
+# OpenWrt 25.x 起改用 apk，24.10 及更早仍是 opkg；
+# iStore 判断「已安装」正是读 /etc/apk/arch 来区分两套 meta 目录
+if [ -s /etc/apk/arch ]; then
+	PKGMGR=apk
+	META_DIR=/lib/apk
+else
+	PKGMGR=opkg
+	META_DIR=/usr/lib/opkg
+fi
+
+VER=1.0.7
 echo "=============================================="
 echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
 echo " 目标系统：$(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_DESCRIPTION")"
-echo " 架构：$(uname -m)"
+echo " 架构：$(uname -m)    包管理：$PKGMGR"
 echo "=============================================="
 
 N=$(awk '/^__PAYLOAD_BELOW__$/{print NR+1; exit}' "$0")
@@ -24,11 +34,16 @@ chmod 755 /usr/libexec/runtime-env/*.sh 2>/dev/null || true
 chmod 755 /usr/libexec/istorea/runtime-env.sh 2>/dev/null || true
 chmod 755 /usr/libexec/istoree/runtime-env.sh 2>/dev/null || true
 chown -R root:root /usr/libexec/runtime-env /usr/libexec/istorea/runtime-env.sh \
-	/usr/libexec/istoree/runtime-env.sh /lib/apk/meta/runtime-env.json \
+	/usr/libexec/istoree/runtime-env.sh \
 	/usr/share/rpcd/acl.d/luci-app-runtime-env.json \
 	/usr/lib/lua/luci/controller/runtime_env.lua \
 	/www/luci-static/resources/view/runtime-env \
 	/www/luci-static/resources/app-icons/runtime-env.png 2>/dev/null || true
+
+# 两套 meta 目录都规范化权限（apk 与 opkg 各一份 json，各自系统只读自己那份）
+for d in /lib/apk /usr/lib/opkg; do
+	[ -f "$d/meta/runtime-env.json" ] && chown root:root "$d/meta/runtime-env.json" 2>/dev/null
+done
 
 # 新装/升级 ACL 后必须让 rpcd 重新加载，否则前端 fs.exec 会被拒绝
 /etc/init.d/rpcd reload >/dev/null 2>&1 || /etc/init.d/rpcd restart >/dev/null 2>&1 || true
@@ -38,8 +53,11 @@ if [ ! -f /etc/config/runtime_env ]; then
 	printf "config runtime_env\n\toption path ''\n\toption comps ''\n" > /etc/config/runtime_env
 fi
 
-# 让 iStore 立即识别为已安装应用（其判定依据就是 meta json 是否存在）
-[ -e /tmp/run/istore-meta ] || ln -sf /lib/apk /tmp/run/istore-meta 2>/dev/null || true
+# 让 iStore 立即识别为已安装应用（其判定依据就是 meta json 是否存在，
+# 而 meta 根目录在 apk 系统是 /lib/apk、opkg 系统是 /usr/lib/opkg）
+mkdir -p "$META_DIR/meta"
+rm -f /tmp/run/istore-meta 2>/dev/null || true
+ln -sf "$META_DIR" /tmp/run/istore-meta 2>/dev/null || true
 rm -f /tmp/cache/istore/installed.json 2>/dev/null || true
 
 rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null || true

@@ -205,8 +205,41 @@ rt_human() {
 	}'
 }
 
+# ---------------------------------------------------------------
+# 包管理器差异：OpenWrt 25.x 起用 apk，24.10 及更早用 opkg
+# iStore 的判据同样是 /etc/apk/arch 是否存在（见 is-opkg 的 META_DIR）
+# ---------------------------------------------------------------
+rt_pkgmgr() {
+	[ -s /etc/apk/arch ] && echo apk || echo opkg
+}
+
+# iStore 识别「已安装」的元数据目录（应用名.json 放这里的 meta/ 子目录）
+rt_meta_dir() {
+	[ -s /etc/apk/arch ] && echo /lib/apk || echo /usr/lib/opkg
+}
+
 rt_pkg_installed() {
-	apk info -e "$1" >/dev/null 2>&1
+	if [ "$(rt_pkgmgr)" = "apk" ]; then
+		apk info -e "$1" >/dev/null 2>&1
+	else
+		opkg status "$1" 2>/dev/null | grep -q 'Status:.*installed'
+	fi
+}
+
+rt_pkg_install() {
+	if [ "$(rt_pkgmgr)" = "apk" ]; then
+		apk add --allow-untrusted "$@" >/dev/null 2>&1
+	else
+		opkg install "$@" >/dev/null 2>&1
+	fi
+}
+
+rt_pkg_remove() {
+	if [ "$(rt_pkgmgr)" = "apk" ]; then
+		apk del "$@" >/dev/null 2>&1
+	else
+		opkg remove --force-depends "$@" >/dev/null 2>&1
+	fi
 }
 
 # 根据已安装内容生成统一的 PATH / 环境文件

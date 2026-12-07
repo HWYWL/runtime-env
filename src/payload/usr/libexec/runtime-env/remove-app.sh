@@ -35,7 +35,8 @@ rm -f /usr/libexec/istoree/runtime-env.sh
 rm -f /usr/lib/lua/luci/controller/runtime_env.lua
 rm -rf /www/luci-static/resources/view/runtime-env
 rm -f /www/luci-static/resources/app-icons/runtime-env.png
-rm -f /lib/apk/meta/runtime-env.json
+# meta json：apk 系统在 /lib/apk/meta，opkg 系统在 /usr/lib/opkg/meta
+rm -f /lib/apk/meta/runtime-env.json /usr/lib/opkg/meta/runtime-env.json
 rm -f /usr/share/rpcd/acl.d/luci-app-runtime-env.json
 /etc/init.d/rpcd reload >/dev/null 2>&1 || true
 rm -f /tmp/cache/istore/installed.json

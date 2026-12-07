@@ -87,10 +87,10 @@ install_python() {
 
 	rt_download "$urls" "$RTENV_TMP/py.tar.gz" "$sha" "Python $PY_VER ($ARCH)"
 
-	# 与 apk 版冲突时先卸载，否则软链会被覆盖
+	# 与系统包冲突时先卸载，否则软链会被覆盖
 	if rt_pkg_installed python3; then
-		log "检测到 apk 版 python3，先卸载以避免冲突"
-		apk del python3 python3-pip >/dev/null 2>&1 || warn "apk 卸载 python3 失败，继续"
+		log "检测到系统包 python3（$(rt_pkgmgr)），先卸载以避免冲突"
+		rt_pkg_remove python3 python3-pip || warn "卸载系统 python3 失败，继续"
 	fi
 
 	rt_extract "$RTENV_TMP/py.tar.gz" "$dest" strip
@@ -244,7 +244,7 @@ install_rust() {
 	if ! "$cargo_home/bin/rustc" -V >/dev/null 2>&1; then
 		if [ ! -e /usr/lib/libgcc_s.so.1 ] && [ ! -e /lib/libgcc_s.so.1 ]; then
 			log "补齐 libgcc_s.so.1（rustc 运行时依赖）"
-			apk add --allow-untrusted libgcc1 >/dev/null 2>&1 || true
+			rt_pkg_install libgcc1 || true
 		fi
 		if [ ! -e /usr/lib/libgcc_s.so.1 ] && [ ! -e /lib/libgcc_s.so.1 ]; then
 			if [ -f "$RTENV_BASE/lib/libgcc_s.so.1.$ARCH" ]; then
@@ -254,7 +254,7 @@ install_rust() {
 				warn "缺少 libgcc_s.so.1，rustc 可能无法运行"
 			fi
 		fi
-		"$cargo_home/bin/rustc" -V >/dev/null 2>&1 || warn "rustc 仍无法运行，请手动执行 apk add libgcc1"
+		"$cargo_home/bin/rustc" -V >/dev/null 2>&1 || warn "rustc 仍无法运行，请手动安装 libgcc1（apk add libgcc1 / opkg install libgcc1）"
 	fi
 
 	log "安装 rustfmt / clippy 组件"

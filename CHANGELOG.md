@@ -1,5 +1,20 @@
 # 更新日志
 
+## v1.0.7（2026-12-07）
+
+**修复 OpenWrt 24.10（opkg）上的兼容性问题。** 1.0.6 及更早版本的所有包管理调用都写死为 `apk`，
+在 24.10 上会导致「商店不识别已安装」「系统 python3 无法卸载」「libgcc1 装不上」等问题。
+
+- 新增 `rt_pkgmgr` / `rt_meta_dir` / `rt_pkg_installed` / `rt_pkg_install` / `rt_pkg_remove`，按 `/etc/apk/arch` 自动走两套分支
+  - 查已安装：`apk info -e` / `opkg status`
+  - 安装：`apk add --allow-untrusted` / `opkg install`
+  - 卸载：`apk del` / `opkg remove --force-depends`
+- iStore 元数据双份投递：`/lib/apk/meta/runtime-env.json`（25.x）与 `/usr/lib/opkg/meta/runtime-env.json`（24.10）
+- `/tmp/run/istore-meta` 软链按系统指向对应目录（原来固定链到 `/lib/apk`）
+- 安装横幅新增 `包管理：apk|opkg`，便于快速确认分支
+- 移除应用时同时清理两处 meta json
+- 实机验证：iStoreOS 24.10.8（aarch64, opkg）与 iStoreOS 25.12.6（aarch64, apk）
+
 ## v1.0.6（2026-12-07）
 
 - 新增「已安装组件处理」单选：**跳过已安装**（默认）/ **覆盖重装**（先删除组件目录再装）

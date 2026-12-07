@@ -44,7 +44,24 @@
 | Zig | 0.17.1（官方） | ≈475 MB | ✅ | ✅ |
 | Java | OpenJDK 25.0.5.1+2 LTS（Temurin, alpine/musl） | ≈298 MB | ✅ | ✅ |
 
-系统要求：root 权限、≥512 MB 内存、目标磁盘 ≥ 预计体积 + 10%。apk（25.x）与 opkg（24.10）固件均可用。
+系统要求：root 权限、≥512 MB 内存、目标磁盘 ≥ 预计体积 + 10%。
+
+### 24.10 与 25.x 的差异（已自动适配）
+
+OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系的命令、依赖名和 iStore 元数据目录都不同。
+本应用在运行时自动识别，不需要你手工区分版本：
+
+| 项目 | OpenWrt 24.10 及更早 | OpenWrt 25.x |
+|---|---|---|
+| 判据 | `/etc/apk/arch` 不存在 | `/etc/apk/arch` 存在 |
+| 包管理器 | `opkg` | `apk` |
+| 查已安装 | `opkg status <pkg>` | `apk info -e <pkg>` |
+| 装/卸 | `opkg install` / `opkg remove` | `apk add` / `apk del` |
+| iStore 元数据 | `/usr/lib/opkg/meta/<name>.json` | `/lib/apk/meta/<name>.json` |
+| iStore 软链 | `/tmp/run/istore-meta → /usr/lib/opkg` | `/tmp/run/istore-meta → /lib/apk` |
+
+安装包会**在两处各放一份 meta json**，由系统各读自己那份；安装器开头的横幅会打印 `包管理：opkg` 或 `包管理：apk`，方便确认走了哪条分支。
+两个平台都已实机验证：iStoreOS 25.12.6（apk）与 iStoreOS 24.10.8（opkg）。
 
 ## 安装
 
@@ -55,21 +72,21 @@
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.6.run
-chmod +x runtime-env-1.0.6.run
-./runtime-env-1.0.6.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.7.run
+chmod +x runtime-env-1.0.7.run
+./runtime-env-1.0.7.run
 ```
 
 装完会自动在后台开始下载六个运行时（已装好的自动跳过）。如果只想先装界面：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.6.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.7.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.6.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.7.run
 ```
 
 ## 使用
@@ -117,7 +134,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.6.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.6
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.7
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`。
@@ -131,7 +148,7 @@ https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.6
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.6.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.7.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，
