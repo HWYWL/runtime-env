@@ -1,10 +1,10 @@
 #!/bin/sh
-# 运行时环境 - 停止正在进行的安装任务
+# 运行环境安装器 - 停止正在进行的安装任务
 # 用法： stop.sh
 # 说明：结束 run.sh / install.sh 及其全部子进程（curl、tar、xz、rustup-init 等），
 #       清理半截下载文件，把进度标记为「已停止」（rc=130），已装完的组件保留。
 
-. /usr/libexec/runtime-env/common.sh
+. /usr/libexec/runtime-installer/common.sh
 
 if ! rt_is_running; then
 	echo '{"ok":false,"msg":"没有正在运行的安装任务"}'
@@ -18,7 +18,7 @@ for d in /proc/[0-9]*; do
 	[ -d "$d" ] || continue
 	cmd=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)
 	case "$cmd" in
-		*runtime-env/run.sh*|*runtime-env/install.sh*) PIDS="$PIDS$p " ;;
+		*runtime-installer/run.sh*|*runtime-installer/install.sh*) PIDS="$PIDS$p " ;;
 	esac
 done
 

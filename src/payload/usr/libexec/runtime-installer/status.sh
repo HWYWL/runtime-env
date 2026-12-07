@@ -1,8 +1,8 @@
 #!/bin/sh
 # 输出各运行时安装状态（JSON）：含界面所选的 python / nodejs / java 版本与可选清单
 
-. /usr/libexec/runtime-env/common.sh
-. /usr/libexec/runtime-env/versions.conf
+. /usr/libexec/runtime-installer/common.sh
+. /usr/libexec/runtime-installer/versions.conf
 
 TARGET=$(rt_target)
 DISK=$(dirname "$TARGET")

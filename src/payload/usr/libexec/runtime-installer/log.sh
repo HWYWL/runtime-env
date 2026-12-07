@@ -1,7 +1,7 @@
 #!/bin/sh
-# 运行时环境 - 返回安装进度（JSON：日志 + 结构化进度）
+# 运行环境安装器 - 返回安装进度（JSON：日志 + 结构化进度）
 
-. /usr/libexec/runtime-env/common.sh
+. /usr/libexec/runtime-installer/common.sh
 
 RUNNING=false
 rt_is_running && RUNNING=true

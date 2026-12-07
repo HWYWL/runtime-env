@@ -50,9 +50,9 @@ return view.extend({
 
 	load: function() {
 		return Promise.all([
-			this.execJSON('/usr/libexec/runtime-env/detect.sh'),
-			this.execJSON('/usr/libexec/runtime-env/status.sh'),
-			this.execJSON('/usr/libexec/runtime-env/log.sh')
+			this.execJSON('/usr/libexec/runtime-installer/detect.sh'),
+			this.execJSON('/usr/libexec/runtime-installer/status.sh'),
+			this.execJSON('/usr/libexec/runtime-installer/log.sh')
 		]);
 	},
 
@@ -189,7 +189,7 @@ return view.extend({
 
 		var root = E('div', { 'class': 're-page', id: 're-root' }, [
 			E('style', {}, this.css()),
-			E('div', { 'class': 're-h1' }, _('运行时环境增强')),
+			E('div', { 'class': 're-h1' }, _('运行环境安装器')),
 			E('p', { 'class': 're-intro' },
 				_('把常用开发运行时安装到指定磁盘，自动完成镜像配置、缓存目录与 PATH 设置，安装过程无需人工干预。')),
 
@@ -279,7 +279,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.17'
+					_('作者') + ' 一叶秋枫　·　v1.0.18'
 				])
 			])
 		]);
@@ -524,7 +524,7 @@ return view.extend({
 		if (!el) return;
 		var v = (el.value || '').trim();
 		if (el.getAttribute('data-saved') === v) return;
-		fs.exec('/usr/libexec/runtime-env/setmirror.sh', [v || 'clear']).then(function(res) {
+		fs.exec('/usr/libexec/runtime-installer/setmirror.sh', [v || 'clear']).then(function(res) {
 			var r = {};
 			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
 			if (r.ok === false) {
@@ -540,7 +540,7 @@ return view.extend({
 
 	saveVer: function(comp, v) {
 		var self = this;
-		fs.exec('/usr/libexec/runtime-env/setver.sh', [comp, v]).then(function(res) {
+		fs.exec('/usr/libexec/runtime-installer/setver.sh', [comp, v]).then(function(res) {
 			var r = {};
 			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
 			if (r.ok === false) {
@@ -604,7 +604,7 @@ return view.extend({
 		this.showLog(true);
 		this.resetProgress(comps.length);
 
-		fs.exec('/usr/libexec/runtime-env/start.sh', [target, comps.join(','), mode]).then(function(res) {
+		fs.exec('/usr/libexec/runtime-installer/start.sh', [target, comps.join(','), mode]).then(function(res) {
 			var r = {};
 			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
 			if (r.ok === false) {
@@ -628,7 +628,7 @@ return view.extend({
 		var b = document.getElementById('re-stop');
 		if (b) b.disabled = true;
 		this.setMsg(_('正在停止…'));
-		fs.exec('/usr/libexec/runtime-env/stop.sh', []).then(function(res) {
+		fs.exec('/usr/libexec/runtime-installer/stop.sh', []).then(function(res) {
 			var r = {};
 			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
 			if (r.ok === false) {
@@ -770,7 +770,7 @@ return view.extend({
 
 	pollOnce: function() {
 		var self = this;
-		fs.exec('/usr/libexec/runtime-env/log.sh', []).then(function(res) {
+		fs.exec('/usr/libexec/runtime-installer/log.sh', []).then(function(res) {
 			var out = (res.stdout || '').trim(), r;
 			try { r = JSON.parse(out); } catch (e) { return; }
 			self.applyProgress(r);
@@ -791,7 +791,7 @@ return view.extend({
 				else if (m && m[1] !== '0')
 					self.setMsg(_('安装结束，但存在错误，请查看日志'), true);
 				else
-					self.setMsg(_('安装完成，重新登录 SSH 或执行 . /etc/profile.d/runtime-env.sh 生效'));
+					self.setMsg(_('安装完成，重新登录 SSH 或执行 . /etc/profile.d/runtime-installer.sh 生效'));
 				self.refresh();
 			} else if (!r.running) {
 				self.stopPoll();
@@ -806,8 +806,8 @@ return view.extend({
 	refresh: function() {
 		var self = this;
 		return Promise.all([
-			this.execJSON('/usr/libexec/runtime-env/detect.sh'),
-			this.execJSON('/usr/libexec/runtime-env/status.sh')
+			this.execJSON('/usr/libexec/runtime-installer/detect.sh'),
+			this.execJSON('/usr/libexec/runtime-installer/status.sh')
 		]).then(function(d) {
 			var st = d[1] || {};
 			self.state.status = st;
@@ -839,7 +839,7 @@ return view.extend({
 		var self = this;
 		if (!window.confirm(_('确定卸载') + ' ' + comp + _(' 吗？该目录下的文件会被删除。'))) return;
 		this.setMsg(_('正在卸载…'));
-		fs.exec('/usr/libexec/runtime-env/uninstall.sh', [comp]).then(function() {
+		fs.exec('/usr/libexec/runtime-installer/uninstall.sh', [comp]).then(function() {
 			self.setMsg(_('已卸载') + ' ' + comp);
 			self.refresh();
 		}).catch(function(e) { self.setMsg(_('卸载失败：') + e, true); });
@@ -847,7 +847,7 @@ return view.extend({
 
 	doRemoveApp: function() {
 		if (!window.confirm(_('这会移除应用界面与商店条目，已安装的运行时及其命令保持可用。如需彻底清除，请先逐个卸载运行时。继续？'))) return;
-		fs.exec('/usr/libexec/runtime-env/remove-app.sh', []).then(function() {
+		fs.exec('/usr/libexec/runtime-installer/remove-app.sh', []).then(function() {
 			document.body.innerHTML = '<div style="padding:40px;font-size:16px">'
 				+ _('应用已移除，请刷新页面。') + '</div>';
 		});

@@ -1,5 +1,20 @@
 # 更新日志
 
+## v1.0.18（2026-12-07）
+
+**改名为「运行环境安装器」，不再和商店里的「运行时环境」撞名。**
+
+- iStore 里已有 mise 做的「运行时环境」（*Persistent runtime environments*），本应用原名「运行时环境增强」，
+  装完后「服务」菜单里会出现两个几乎同名的入口，容易点错。即日起统一改为 **运行环境安装器 / Runtime Installer**
+- 包与内部标识一并更换：`luci-app-runtime-env` → `luci-app-runtime-installer`，
+  应用 ID `runtime-env` → `runtime-installer`，uci 配置 `runtime_env` → `runtime_installer`，
+  脚本目录 `/usr/libexec/runtime-env` → `/usr/libexec/runtime-installer`，
+  菜单项 `admin/services/runtime-env` → `admin/services/runtime-installer`，页面视图与图标同名更换
+- **旧版可平滑升级**：安装器发现 `/etc/config/runtime_env` 时，会把安装路径、已选组件、升级策略迁移到新配置，
+  随后删除旧配置、旧菜单 / ACL / 控制器 / meta / 图标与旧脚本目录 —— 升级后「服务」里只会剩一个新入口
+- 运行时本体位置不变（仍是 `<盘>/dev-env`），已装组件、`/usr/bin` 软链、`/etc/profile.d` 环境变量继续有效
+- 环境变量前缀 `RTENV_`（`RTENV_TARGET` / `RTENV_FORCE` / `RTENV_NO_AUTOSTART` 等）保持不变，原有脚本与自动化无需改动
+
 ## v1.0.17（2026-12-07）
 
 **运行时列表默认全部不勾选。**
@@ -22,7 +37,7 @@
   放在 GitHub Release 资产里，安装时下载、解压进 `php/`，用包装脚本设 `LD_LIBRARY_PATH` 指向随包库
 - 目录结构与其它运行时一致：`php/bin/php` 是包装脚本（固定 `PHPRC`，8.6 另设库路径），真实二进制为 `bin/php.real`，
   `php/etc/php.ini` 由应用生成（memory_limit 256M、Asia/Shanghai、phar 可写），`/usr/bin/php` 项目软链，
-  `/etc/profile.d/runtime-env.sh` 追加 `PATH` 与 `PHPRC`
+  `/etc/profile.d/runtime-installer.sh` 追加 `PATH` 与 `PHPRC`
 - 版本切换、卸载、状态展示、行内下拉框（显示 `8.5（8.5.8）` 这种「主线（具体版本）」）全部接入；
   「全选」默认包含 PHP，但升级安装的自动补缺仍只覆盖核心六件（PHP 体积大，按需勾选）
 - 实测：OpenWrt 24.10.8（x86_64）与 ImmortalWrt 25.12（aarch64）上 8.5（静态）与 8.6（musl rootfs）均正常，
@@ -117,7 +132,7 @@
     升级就等于删目录重装，pip / npm 装的包一并清空
   - 现在升级时先查一遍 `status.sh`：**六个都装过就只升级程序与界面，一个字节都不下载**；
     缺哪个补哪个，已装的原样保留
-  - 仍要全量覆盖：`RTENV_FORCE=1 ./runtime-env-1.0.10.run`；完全不动运行时：`RTENV_NO_AUTOSTART=1`
+  - 仍要全量覆盖：`RTENV_FORCE=1 ./runtime-installer-1.0.10.run`；完全不动运行时：`RTENV_NO_AUTOSTART=1`
   - 自动启动后 uci 里的 `mode` 会被写成实际使用的 `skip`，页面单选与真实行为保持一致
 - **新增「停止安装」按钮**
   - 任务运行期间可用，先 `TERM` 再 `KILL`，连同 `curl` / `tar` / `xz` / `rustup-init` 等子进程一起结束
@@ -160,7 +175,7 @@
 - 「选择运行时」标题右侧新增 **全选 / 全不选**，一次开关六个复选框
 - Java 支持选择 **JDK LTS 版本**：8 / 11 / 17 / 21 / 25（最新），aarch64 与 x86_64 都有 musl 原生构建
   - 8 / 11 / 17 用 Azul Zulu（唯一提供 aarch64 musl 构建的来源），21 / 25 用体积更小的 Eclipse Temurin alpine
-  - 选择记入 `uci runtime_env.java_ver`，再次安装时若版本不同会**自动删除旧 JDK 目录并重装**；相同版本仍按「跳过 / 覆盖」策略处理
+  - 选择记入 `uci runtime_installer.java_ver`，再次安装时若版本不同会**自动删除旧 JDK 目录并重装**；相同版本仍按「跳过 / 覆盖」策略处理
   - 界面显示所选版本、厂商、下载体积；已安装版本与所选版本不一致时给出提示
 - 原生 OpenWrt 兼容修复（实测 OpenWrt 24.10.8 x86_64）
   - **菜单注册**：24.10+ 的 LuCI 只认 ucode 菜单，新增 `menu.d` 注册，之前只装 `.run` 会在原生 OpenWrt 上 404
@@ -181,7 +196,7 @@
   - 查已安装：`apk info -e` / `opkg status`
   - 安装：`apk add --allow-untrusted` / `opkg install`
   - 卸载：`apk del` / `opkg remove --force-depends`
-- iStore 元数据双份投递：`/lib/apk/meta/runtime-env.json`（25.x）与 `/usr/lib/opkg/meta/runtime-env.json`（24.10）
+- iStore 元数据双份投递：`/lib/apk/meta/runtime-installer.json`（25.x）与 `/usr/lib/opkg/meta/runtime-installer.json`（24.10）
 - `/tmp/run/istore-meta` 软链按系统指向对应目录（原来固定链到 `/lib/apk`）
 - 安装横幅新增 `包管理：apk|opkg`，便于快速确认分支
 - 移除应用时同时清理两处 meta json
@@ -191,7 +206,7 @@
 
 - 新增「已安装组件处理」单选：**跳过已安装**（默认）/ **覆盖重装**（先删除组件目录再装）
   - 覆盖时逐组件清理：Python/Node/Java/Zig 主目录、Go（`go` + `go-path`）、Rust（`cargo` + `rustup`）、`zig-cache`
-  - 清理路径限定在安装基准目录内，避免误删；选项记入 uci（`runtime_env.mode`），命令行第三参数亦可指定
+  - 清理路径限定在安装基准目录内，避免误删；选项记入 uci（`runtime_installer.mode`），命令行第三参数亦可指定
 - 新增 `cc` 链接垫片：系统无 `cc` 时让 `rustc hello.rs` 直接可用（把 `-Wl,` 参数翻译给 `rust-lld`）
   - 不覆盖真实 `cc`，卸载 Rust / 移除应用时自动清理
 - 自定义镜像若含 `<镜像>/rust/dist/channel-rust-stable.toml`，Rust 工具链也走镜像（探测失败则回退 rsproxy → 官方）
@@ -211,7 +226,7 @@
 - `rt_download` 改为「候选源逐个尝试 + `.part` 临时文件 + SHA256 校验」，坏源自动跳过
 - `detect.sh` 过滤单文件挂载点；无独立数据盘且根分区 ≥4 GB 时回退到 `/opt`
 - `install.sh` 六组件幂等跳过，`RTENV_FORCE=1` 强制重装；补齐 `/usr/bin` 软链
-- 自定义镜像（`uci runtime_env.@runtime_env[0].mirror`）优先于内置源
+- 自定义镜像（`uci runtime_installer.@runtime_installer[0].mirror`）优先于内置源
 
 ## v1.0.3
 

@@ -1,12 +1,12 @@
 #!/bin/sh
-# 运行时环境 - 记录界面所选的组件版本
+# 运行环境安装器 - 记录界面所选的组件版本
 # 用法： setver.sh <python|nodejs|java> <版本键>
 #   python: 311 312 313 314 315
 #   nodejs: 22 24 26
 #   java  : 8 11 17 21 25
 
-. /usr/libexec/runtime-env/common.sh
-. /usr/libexec/runtime-env/versions.conf
+. /usr/libexec/runtime-installer/common.sh
+. /usr/libexec/runtime-installer/versions.conf
 
 C="$1"
 V="$2"
@@ -29,13 +29,13 @@ case " $LIST " in
 	*) echo "{\"ok\":false,\"msg\":\"$C 不支持的版本：$V\"}"; exit 0 ;;
 esac
 
-[ -f /etc/config/runtime_env ] || {
+[ -f /etc/config/runtime_installer ] || {
 	mkdir -p /etc/config
-	printf "config runtime_env\n\toption path ''\n\toption comps ''\n" > /etc/config/runtime_env
+	printf "config runtime_installer\n\toption path ''\n\toption comps ''\n" > /etc/config/runtime_installer
 }
-uci -q get runtime_env.@runtime_env[0] >/dev/null 2>&1 || uci -q add runtime_env runtime_env
-uci -q set runtime_env.@runtime_env[0].$KEY="$V" || { echo '{"ok":false,"msg":"保存失败"}'; exit 0; }
-uci -q commit runtime_env 2>/dev/null || { echo '{"ok":false,"msg":"保存失败"}'; exit 0; }
+uci -q get runtime_installer.@runtime_installer[0] >/dev/null 2>&1 || uci -q add runtime_installer runtime_installer
+uci -q set runtime_installer.@runtime_installer[0].$KEY="$V" || { echo '{"ok":false,"msg":"保存失败"}'; exit 0; }
+uci -q commit runtime_installer 2>/dev/null || { echo '{"ok":false,"msg":"保存失败"}'; exit 0; }
 
 case "$C" in
 	python) eval "VER=\$PY_VER_$V"; eval "SZ=\$PY_SIZE_$V" ;;

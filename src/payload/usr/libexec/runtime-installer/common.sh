@@ -1,9 +1,9 @@
 #!/bin/sh
-# 运行时环境 - 公共函数库
+# 运行环境安装器 - 公共函数库
 
-RTENV_BASE=/usr/libexec/runtime-env
-RTENV_TMP=${RTENV_TMP:-/tmp/runtime-env-dl}
-RTENV_LOGDIR=/tmp/runtime-env
+RTENV_BASE=/usr/libexec/runtime-installer
+RTENV_TMP=${RTENV_TMP:-/tmp/runtime-installer-dl}
+RTENV_LOGDIR=/tmp/runtime-installer
 RTENV_LOG=$RTENV_LOGDIR/install.log
 RTENV_PID=$RTENV_LOGDIR/install.pid
 RTENV_PROG=$RTENV_LOGDIR/progress.json
@@ -87,9 +87,9 @@ rt_target() {
 		return
 	fi
 	local p
-	p=$(uci -q get runtime_env.@runtime_env[0].target 2>/dev/null)
+	p=$(uci -q get runtime_installer.@runtime_installer[0].target 2>/dev/null)
 	if [ -z "$p" ]; then
-		p=$(uci -q get runtime_env.@runtime_env[0].path 2>/dev/null)
+		p=$(uci -q get runtime_installer.@runtime_installer[0].path 2>/dev/null)
 		[ -n "$p" ] && p="$p/dev-env"
 	fi
 	if [ -z "$p" ]; then
@@ -98,7 +98,7 @@ rt_target() {
 	fi
 	if [ -z "$p" ]; then
 		# 尚无记录时跟随磁盘探测结果，避免落到不存在的默认路径
-		p=$(/usr/libexec/runtime-env/detect.sh 2>/dev/null | sed -n 's/.*"current":"\([^"]*\)".*/\1/p')
+		p=$(/usr/libexec/runtime-installer/detect.sh 2>/dev/null | sed -n 's/.*"current":"\([^"]*\)".*/\1/p')
 		[ -n "$p" ] && p="$p/dev-env"
 	fi
 	[ -n "$p" ] || p=/opt/dev-env
@@ -112,7 +112,7 @@ rt_mode() {
 		return
 	fi
 	local m
-	m=$(uci -q get runtime_env.@runtime_env[0].mode 2>/dev/null)
+	m=$(uci -q get runtime_installer.@runtime_installer[0].mode 2>/dev/null)
 	[ -n "$m" ] || m=skip
 	echo "$m"
 }
@@ -143,7 +143,7 @@ rt_comp_ver() {
 		echo "$e"
 		return
 	fi
-	uci -q get runtime_env.@runtime_env[0].$var 2>/dev/null
+	uci -q get runtime_installer.@runtime_installer[0].$var 2>/dev/null
 }
 
 # 兼容旧调用
@@ -162,14 +162,14 @@ rt_pick_key() {
 	esac
 }
 
-# 自定义镜像根地址（可选）：uci runtime_env.mirror 或环境变量 RTENV_MIRROR
+# 自定义镜像根地址（可选）：uci runtime_installer.mirror 或环境变量 RTENV_MIRROR
 # 约定：镜像根下直接放各安装包，文件名与官方一致（rustup-init 例外，见 install.sh）
 rt_mirror() {
 	if [ -n "$RTENV_MIRROR" ]; then
 		echo "$RTENV_MIRROR"
 		return
 	fi
-	uci -q get runtime_env.@runtime_env[0].mirror 2>/dev/null
+	uci -q get runtime_installer.@runtime_installer[0].mirror 2>/dev/null
 }
 
 # rt_urls <文件名> <备用地址...>：拼出候选地址列表（镜像优先）
@@ -522,7 +522,7 @@ rt_sync_profile() {
 	[ -x "$TARGET/zig/zig" ]    && p="$TARGET/zig:$p"
 
 	{
-		echo "# 由「运行时环境」应用自动生成，请勿手工修改"
+		echo "# 由「运行环境安装器」应用自动生成，请勿手工修改"
 		echo "export PATH=\"$p\$PATH\""
 		if [ -d "$TARGET/go" ]; then
 			echo "export GOROOT=\"$TARGET/go\""
@@ -538,8 +538,8 @@ rt_sync_profile() {
 		[ -d "$TARGET/deno" ] && echo "export DENO_DIR=\"$TARGET/deno/cache\""
 		[ -d "$TARGET/bun" ] && echo "export BUN_INSTALL=\"$TARGET/bun\""
 		[ -d "$TARGET/php/etc" ] && echo "export PHPRC=\"$TARGET/php/etc\""
-	} > /etc/profile.d/runtime-env.sh
-	chmod 644 /etc/profile.d/runtime-env.sh
+	} > /etc/profile.d/runtime-installer.sh
+	chmod 644 /etc/profile.d/runtime-installer.sh
 }
 
 rt_is_running() {

@@ -1,8 +1,8 @@
 #!/bin/sh
-# 运行时环境 - 卸载单个运行时
+# 运行环境安装器 - 卸载单个运行时
 # 用法： uninstall.sh <组件>
 
-. /usr/libexec/runtime-env/common.sh
+. /usr/libexec/runtime-installer/common.sh
 
 COMP="$1"
 [ -n "$COMP" ] || die "缺少组件名"
@@ -32,7 +32,7 @@ case "$COMP" in
 		rm -f /usr/bin/rustc /usr/bin/cargo /usr/bin/rustup /usr/bin/rustfmt \
 			/usr/bin/cargo-clippy /usr/bin/clippy-driver /usr/bin/rust-lld
 		# cc 垫片由本应用创建时才移除，避免删掉系统真实编译器
-		[ "$(readlink /usr/bin/cc 2>/dev/null)" = "/usr/libexec/runtime-env/cc" ] && rm -f /usr/bin/cc
+		[ "$(readlink /usr/bin/cc 2>/dev/null)" = "/usr/libexec/runtime-installer/cc" ] && rm -f /usr/bin/cc
 		rm -rf /root/.cargo /root/.rustup
 		;;
 	zig)
@@ -74,7 +74,7 @@ for d in "$TARGET"/*/; do
 	[ -f "$d/.rtenv-version" ] && LEFT="$LEFT$n,"
 done
 LEFT=$(echo "$LEFT" | sed 's/,$//')
-uci -q set runtime_env.@runtime_env[0].comps="$LEFT" 2>/dev/null
-uci -q commit runtime_env 2>/dev/null
+uci -q set runtime_installer.@runtime_installer[0].comps="$LEFT" 2>/dev/null
+uci -q commit runtime_installer 2>/dev/null
 
 echo '{"ok":true}'

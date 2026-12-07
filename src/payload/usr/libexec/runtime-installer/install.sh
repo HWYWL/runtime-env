@@ -1,9 +1,9 @@
 #!/bin/sh
-# 运行时环境 - 安装器
+# 运行环境安装器 - 安装器
 # 用法： install.sh <安装基准目录> <组件,逗号分隔>
 
-. /usr/libexec/runtime-env/common.sh
-. /usr/libexec/runtime-env/versions.conf
+. /usr/libexec/runtime-installer/common.sh
+. /usr/libexec/runtime-installer/versions.conf
 
 TARGET="$1"
 COMPS="$2"
@@ -557,7 +557,7 @@ install_deno() {
 	rt_prog config 0 "生成 deno 启动包装脚本"
 	cat > "$dest/bin/deno" << EOF
 #!/bin/sh
-# 由「运行时环境」生成：用内置 glibc 加载器启动 deno（OpenWrt 为 musl）
+# 由「运行环境安装器」生成：用内置 glibc 加载器启动 deno（OpenWrt 为 musl）
 D="$dest"
 L=\$(ls "\$D"/compat/ld-linux*.so.* 2>/dev/null | head -n 1)
 [ -n "\$L" ] || { echo "deno: 缺少 glibc 兼容层（\$D/compat）" >&2; exit 1; }
@@ -660,7 +660,7 @@ install_luajit() {
 	rt_prog config 0 "生成 luajit 启动包装脚本"
 	cat > "$dest/bin/luajit" << EOF
 #!/bin/sh
-# 由「运行时环境」生成：带上自带的 libluajit
+# 由「运行环境安装器」生成：带上自带的 libluajit
 D="$dest"
 LD_LIBRARY_PATH="\$D/lib\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
@@ -682,7 +682,7 @@ php_write_ini() {
 	local dest="$1"
 	mkdir -p "$dest/etc"
 	cat > "$dest/etc/php.ini" << EOF
-; 由「运行时环境」生成：PHP $PHP_VER
+; 由「运行环境安装器」生成：PHP $PHP_VER
 memory_limit = 256M
 date.timezone = Asia/Shanghai
 display_errors = On
@@ -696,7 +696,7 @@ php_write_wrapper() {
 	local dest="$1" extra="$2"
 	cat > "$dest/bin/php" << EOF
 #!/bin/sh
-# 由「运行时环境」生成
+# 由「运行环境安装器」生成
 D="$dest"
 $extra
 PHPRC="\$D/etc"
@@ -790,16 +790,16 @@ export LD_LIBRARY_PATH'
 write_state() {
 	local disk
 	disk=$(dirname "$TARGET")
-	[ -f /etc/config/runtime_env ] || printf "config runtime_env\n\toption path ''\n" > /etc/config/runtime_env
-	uci -q set runtime_env.@runtime_env[0].path="$disk" || true
-	uci -q set runtime_env.@runtime_env[0].target="$TARGET" || true
-	uci -q set runtime_env.@runtime_env[0].comps="$COMPS" || true
-	uci -q commit runtime_env || true
+	[ -f /etc/config/runtime_installer ] || printf "config runtime_installer\n\toption path ''\n" > /etc/config/runtime_installer
+	uci -q set runtime_installer.@runtime_installer[0].path="$disk" || true
+	uci -q set runtime_installer.@runtime_installer[0].target="$TARGET" || true
+	uci -q set runtime_installer.@runtime_installer[0].comps="$COMPS" || true
+	uci -q commit runtime_installer || true
 }
 
 # ---------------------------------------------------------------- 主流程
 log "=============================================="
-log " 运行时环境 一键安装开始"
+log " 运行环境安装器 一键安装开始"
 log "=============================================="
 
 FAILED=""
@@ -908,9 +908,9 @@ install_cc_shim() {
 	[ -e /usr/bin/rust-lld ] || return 0
 	[ -e /usr/bin/cc ] && return 0
 	[ -e /bin/cc ] && return 0
-	cat > /usr/libexec/runtime-env/cc <<'CCEOF'
+	cat > /usr/libexec/runtime-installer/cc <<'CCEOF'
 #!/bin/sh
-# 由「运行时环境」生成：gcc 风格链接参数 -> LLD 原生参数
+# 由「运行环境安装器」生成：gcc 风格链接参数 -> LLD 原生参数
 set -f
 out=""
 for a in "$@"; do
@@ -927,8 +927,8 @@ for a in "$@"; do
 done
 exec /usr/bin/rust-lld -flavor gnu $out
 CCEOF
-	chmod 755 /usr/libexec/runtime-env/cc
-	ln -sf /usr/libexec/runtime-env/cc /usr/bin/cc
+	chmod 755 /usr/libexec/runtime-installer/cc
+	ln -sf /usr/libexec/runtime-installer/cc /usr/bin/cc
 	log "已提供 cc 链接垫片：rustc 直接编译可用（仅链接 Rust 产物，不提供 C 编译）"
 }
 
@@ -936,7 +936,7 @@ ensure_links
 
 sync_profile() {
 	rt_sync_profile "$TARGET"
-	log "已写入 /etc/profile.d/runtime-env.sh"
+	log "已写入 /etc/profile.d/runtime-installer.sh"
 }
 
 sync_profile
@@ -956,7 +956,7 @@ for c in $(echo "$COMPS" | tr ',' ' '); do
 		log "  $c -> 未完成"
 	fi
 done
-log "重新登录 SSH 或执行 . /etc/profile.d/runtime-env.sh 即可生效"
+log "重新登录 SSH 或执行 . /etc/profile.d/runtime-installer.sh 即可生效"
 
 if [ -n "$FAILED" ]; then
 	RT_PROG_COMP=''

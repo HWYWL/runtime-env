@@ -1,8 +1,8 @@
 #!/bin/sh
-# 运行时环境 - 后台启动安装任务
+# 运行环境安装器 - 后台启动安装任务
 # 用法： start.sh <基准目录> <组件,逗号分隔> [skip|overwrite]
 
-. /usr/libexec/runtime-env/common.sh
+. /usr/libexec/runtime-installer/common.sh
 
 TARGET="$1"
 COMPS="$2"
@@ -28,14 +28,14 @@ rm -f "$RTENV_PID" "$RTENV_PROG" "$RTENV_PROG.tmp"
 
 # Java 版本偏好随任务一起传入，避免后台任务与界面选择不一致
 JAVAV=$(rt_java_ver 2>/dev/null)
-if [ -f /etc/config/runtime_env ]; then
-	uci -q set runtime_env.@runtime_env[0].mode="$MODE" 2>/dev/null
-	uci -q commit runtime_env 2>/dev/null || true
+if [ -f /etc/config/runtime_installer ]; then
+	uci -q set runtime_installer.@runtime_installer[0].mode="$MODE" 2>/dev/null
+	uci -q commit runtime_installer 2>/dev/null || true
 fi
 
 cat > "$RTENV_LOGDIR/run.sh" << EOF
 #!/bin/sh
-RTENV_MODE='$MODE' RTENV_JAVA_VER='$JAVAV' /usr/libexec/runtime-env/install.sh '$TARGET' '$COMPS' >>'$RTENV_LOG' 2>&1
+RTENV_MODE='$MODE' RTENV_JAVA_VER='$JAVAV' /usr/libexec/runtime-installer/install.sh '$TARGET' '$COMPS' >>'$RTENV_LOG' 2>&1
 echo "__RTENV_DONE__ rc=\$?" >>'$RTENV_LOG'
 EOF
 chmod 755 "$RTENV_LOGDIR/run.sh"

@@ -1,10 +1,10 @@
 #!/bin/sh
 # 列出可用安装盘（JSON），按剩余空间从大到小排序
 
-. /usr/libexec/runtime-env/common.sh
+. /usr/libexec/runtime-installer/common.sh
 
 MIN_MB=2048
-D=/tmp/runtime-env-detect
+D=/tmp/runtime-installer-detect
 rm -rf "$D"
 mkdir -p "$D"
 
@@ -68,7 +68,7 @@ if [ ! -s "$D/list.txt" ]; then
 fi
 
 DEFAULT=$(head -1 "$D/list.txt" | cut -d'|' -f1)
-SAVED=$(uci -q get runtime_env.@runtime_env[0].path 2>/dev/null)
+SAVED=$(uci -q get runtime_installer.@runtime_installer[0].path 2>/dev/null)
 [ -n "$SAVED" ] || SAVED=$(uci -q get istore.istore.last_path 2>/dev/null)
 
 CUR="$DEFAULT"

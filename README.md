@@ -1,4 +1,4 @@
-# 运行时环境增强 · Runtime Environments Plus
+# 运行环境安装器 · Runtime Installer
 
 [![Release](https://img.shields.io/github/v/release/HWYWL/runtime-env?color=2ea043)](https://github.com/HWYWL/runtime-env/releases)
 [![License](https://img.shields.io/github/license/HWYWL/runtime-env?color=blue)](LICENSE)
@@ -29,6 +29,22 @@
 <sub>界面自带样式，不随 LuCI 主题变化：下面是同一页面在 `bootstrap-dark` 深色主题下的样子，
 卡片、按钮、下拉框、字号与浅色主题完全一致。
 [docs/screenshots/rtenv-theme-dark.png](docs/screenshots/rtenv-theme-dark.png)。</sub>
+
+## 和商店里那个「运行时环境」有什么不同
+
+iStore 里另有一个叫 **「运行时环境」** 的应用（mise，*Persistent runtime environments*），它是 asdf 式的**多语言版本管理器**：
+负责在同一台机器上切换工具版本，装在用户目录里。本应用叫 **「运行环境安装器」**，做的是另一件事：
+
+| | 运行环境安装器（本应用） | 运行时环境（mise） |
+|---|---|---|
+| 定位 | 把整套运行时**装到指定数据盘**并配好系统环境 | 多语言**版本管理**（切换/固定版本） |
+| 装完的状态 | `/usr/bin` 软链、`PATH`、pip/npm/cargo 镜像与缓存、Rust 链接器全部就绪，SSH 登录即用 | 需要 `mise` 参与，按项目目录切换版本 |
+| 体积控制 | 运行时本体不占系统分区，可选盘、可单组件卸载 | 装在用户目录，随用户目录所在分区 |
+| 安装方式 | 应用内勾选 + 实时进度条，支持随时停止、断点续装 | 命令行 / 应用内按工具安装 |
+
+> **v1.0.18 改名说明**：本应用原名「运行时环境增强」，与 mise 的「运行时环境」在「服务」菜单里只差两个字，
+> 装上后会出现两个几乎同名的入口。现统一改为「运行环境安装器 / Runtime Installer」，
+> 包名也改为 `luci-app-runtime-installer`，旧版升级会自动迁移设置并清理旧入口。
 
 ## 为什么需要它
 
@@ -99,7 +115,7 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 
 | 差异点 | 处理方式 |
 |---|---|
-| 原生 OpenWrt 的 LuCI 不再加载 Lua 控制器 | 额外投递 `/usr/share/luci/menu.d/luci-app-runtime-env.json`，老版 LuCI 仍走 Lua 控制器 |
+| 原生 OpenWrt 的 LuCI 不再加载 Lua 控制器 | 额外投递 `/usr/share/luci/menu.d/luci-app-runtime-installer.json`，老版 LuCI 仍走 Lua 控制器 |
 | 默认不带 `curl` | 自动装 `curl`，装不上就用 busybox 的 `wget` 下载 |
 | busybox 的 `tar` 不支持 `-J`（xz） | 自动装 `xz`，改用 `xz -dc | tar -xf -` 解包 |
 | Node.js 的 musl 构建动态依赖 libstdc++ | 自动装 `libstdcpp6` |
@@ -113,38 +129,38 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 
 ### 方式一：iStore 商店
 
-在 iStore 里搜索「运行时环境增强」安装即可（商店卡片的官网按钮指向本仓库）。
+在 iStore 里搜索「运行环境安装器」安装即可（商店卡片的官网按钮指向本仓库）。
 
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.17.run
-chmod +x runtime-env-1.0.17.run
-./runtime-env-1.0.17.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-installer-1.0.18.run
+chmod +x runtime-installer-1.0.18.run
+./runtime-installer-1.0.18.run
 ```
 
 装完会自动补装缺失的运行时。**升级时六个都装过就只换程序与界面，不下载任何运行时**（已装的不会被删）。
 如果只想先装界面、什么都别下载：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.17.run
+RTENV_NO_AUTOSTART=1 ./runtime-installer-1.0.18.run
 ```
 
 需要像以前一样全量覆盖重装（删旧目录再下）：
 
 ```sh
-RTENV_FORCE=1 ./runtime-env-1.0.17.run
+RTENV_FORCE=1 ./runtime-installer-1.0.18.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.17.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-installer-1.0.18.run
 ```
 
 ## 使用
 
-打开 **LuCI → 服务 → 运行时环境**（或 iStore → 已安装 → 打开）：
+打开 **LuCI → 服务 → 运行环境安装器**（或 iStore → 已安装 → 打开）：
 
 1. 「安装位置」选择磁盘 —— 默认已选剩余空间最多的分区；
 2. 勾选需要的运行时（默认全选）——标题右侧的「全选 / 全不选」可一键切换；
@@ -156,12 +172,12 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.17.run
    `校验 SHA256`、`解压 py.tar.gz`、`写入 pip 镜像配置`…）；顶部另有一条整体进度条，
    显示「第 3 / 9 个 · 45%」。失败的行会标红并提示重试；
    中途想停就点旁边的「停止安装」，已装完的组件保留，未完成的再点「开始安装」即可续装；
-5. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
+5. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-installer.sh` 使命令生效。
 
 命令行等价用法：
 
 ```sh
-/usr/libexec/runtime-env/start.sh /opt/dev-env python,nodejs,rust overwrite
+/usr/libexec/runtime-installer/start.sh /opt/dev-env python,nodejs,rust overwrite
 ```
 
 安装后的目录结构（以 `/mnt/data/dev-env` 为例）：
@@ -197,19 +213,19 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.17.run
 | PHP 8.2–8.5 | 自建镜像 `/php/<版本>/` → gh-proxy → dl.static-php.dev（static-php-cli 静态 CLI） |
 | PHP 8.6 | 自建镜像 `php86-rootfs-<arch>.tar.gz` → gh-proxy → GitHub Releases（本项目的 musl rootfs 包） |
 
-所有包都用内置 SHA256 校验（见 `src/payload/usr/libexec/runtime-env/versions.conf`），校验不通过会自动换下一个源，
+所有包都用内置 SHA256 校验（见 `src/payload/usr/libexec/runtime-installer/versions.conf`），校验不通过会自动换下一个源，
 所以镜像地址填错也不会装出坏包。
 
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.17
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.18
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`；
 Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linux-gnu.zip`、
 `bun/v1.4.5/bun-linux-x64-musl.zip`。
-也可以直接写 `uci runtime_env.@runtime_env[0].mirror='http://192.168.1.10:8899'`。
+也可以直接写 `uci runtime_installer.@runtime_installer[0].mirror='http://192.168.1.10:8899'`。
 
 ![自定义下载源](docs/screenshots/rtenv-mirror.png)
 
@@ -219,7 +235,7 @@ Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linu
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.17.run（+ .sha256）
+# 产物：dist/runtime-installer-1.0.18.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，

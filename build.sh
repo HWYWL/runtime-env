@@ -9,7 +9,7 @@ GH_REPO=${1:-${GH_REPO:-}}
 
 if [ -z "$GH_REPO" ]; then
 	GH_REPO=$(sed -n 's|.*github\.com/\([A-Za-z0-9_.-]*/[A-Za-z0-9_.-]*\).*|\1|p' \
-		src/payload/lib/apk/meta/runtime-env.json | head -1)
+		src/payload/lib/apk/meta/runtime-installer.json | head -1)
 fi
 case "$GH_REPO" in
 	"")
@@ -44,14 +44,14 @@ done
 tar -czf "$BUILD/payload.tgz" --owner=0 --group=0 --numeric-owner --sort=name \
 	-C "$BUILD/payload" .
 
-OUT="dist/runtime-env-$VER.run"
+OUT="dist/runtime-installer-$VER.run"
 cat src/header.sh "$BUILD/payload.tgz" > "$OUT"
 chmod 755 "$OUT"
 rm -rf "$BUILD"
 
 SZ=$(wc -c < "$OUT" | tr -d ' ')
 SHA=$(sha256sum "$OUT" | cut -d' ' -f1)
-printf '%s  runtime-env-%s.run\n' "$SHA" "$VER" > "$OUT.sha256"
+printf '%s  runtime-installer-%s.run\n' "$SHA" "$VER" > "$OUT.sha256"
 
 printf '\n构建完成：%s\n' "$OUT"
 printf '  版本    v%s\n' "$VER"

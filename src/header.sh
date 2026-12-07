@@ -1,5 +1,5 @@
 #!/bin/sh
-# 运行时环境增强 - iStore 自解压安装器
+# 运行环境安装器 - iStore 自解压安装器
 # 支持 OpenWrt 24.10+ / 25.x（apk 与 opkg 均可）
 
 set -e
@@ -16,9 +16,9 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.17
+VER=1.0.18
 echo "=============================================="
-echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
+echo " 运行环境安装器 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
 echo " 目标系统：$(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_DESCRIPTION")"
 echo " 架构：$(uname -m)    包管理：$PKGMGR"
@@ -30,29 +30,57 @@ N=$(awk '/^__PAYLOAD_BELOW__$/{print NR+1; exit}' "$0")
 echo "正在解包..."
 tail -n +"$N" "$0" | tar -xzf - -C / || { echo "错误：解包失败"; exit 1; }
 
-chmod 755 /usr/libexec/runtime-env/*.sh 2>/dev/null || true
-chmod 755 /usr/libexec/istorea/runtime-env.sh 2>/dev/null || true
-chmod 755 /usr/libexec/istoree/runtime-env.sh 2>/dev/null || true
-chown -R root:root /usr/libexec/runtime-env /usr/libexec/istorea/runtime-env.sh \
-	/usr/libexec/istoree/runtime-env.sh \
-	/usr/share/rpcd/acl.d/luci-app-runtime-env.json \
-	/usr/share/luci/menu.d/luci-app-runtime-env.json \
-	/usr/lib/lua/luci/controller/runtime_env.lua \
-	/www/luci-static/resources/view/runtime-env \
-	/www/luci-static/resources/app-icons/runtime-env.png 2>/dev/null || true
+chmod 755 /usr/libexec/runtime-installer/*.sh 2>/dev/null || true
+chmod 755 /usr/libexec/istorea/runtime-installer.sh 2>/dev/null || true
+chmod 755 /usr/libexec/istoree/runtime-installer.sh 2>/dev/null || true
+chown -R root:root /usr/libexec/runtime-installer /usr/libexec/istorea/runtime-installer.sh \
+	/usr/libexec/istoree/runtime-installer.sh \
+	/usr/share/rpcd/acl.d/luci-app-runtime-installer.json \
+	/usr/share/luci/menu.d/luci-app-runtime-installer.json \
+	/usr/lib/lua/luci/controller/runtime_installer.lua \
+	/www/luci-static/resources/view/runtime-installer \
+	/www/luci-static/resources/app-icons/runtime-installer.png 2>/dev/null || true
 
 # 两套 meta 目录都规范化权限（apk 与 opkg 各一份 json，各自系统只读自己那份）
 for d in /lib/apk /usr/lib/opkg; do
-	[ -f "$d/meta/runtime-env.json" ] && chown root:root "$d/meta/runtime-env.json" 2>/dev/null
+	[ -f "$d/meta/runtime-installer.json" ] && chown root:root "$d/meta/runtime-installer.json" 2>/dev/null
 done
 
 # 新装/升级 ACL 后必须让 rpcd 重新加载，否则前端 fs.exec 会被拒绝
 /etc/init.d/rpcd reload >/dev/null 2>&1 || /etc/init.d/rpcd restart >/dev/null 2>&1 || true
 
 mkdir -p /etc/config
-if [ ! -f /etc/config/runtime_env ]; then
-	printf "config runtime_env\n\toption path ''\n\toption comps ''\n" > /etc/config/runtime_env
+# 先保证新配置文件存在：uci add 对不存在的配置文件会直接失败（rc=3）
+[ -f /etc/config/runtime_installer ] || \
+	printf "config runtime_installer\n\toption path ''\n\toption target ''\n\toption comps ''\n\toption mode 'skip'\n" > /etc/config/runtime_installer
+
+# ---------------------------------------------------------------
+# 旧版（≤ v1.0.17）叫什么「运行时环境」，包名 runtime-env / uci runtime_env。
+# 装上新版后如果不清掉旧的菜单与 meta，「服务」里会同时出现两项：
+#  · 旧 uci 配置里的安装路径/组件搬到新配置（只搬一次，搬完删旧配置，避免以后覆盖新值）
+#  · 旧菜单、ACL、控制器、meta、脚本目录、图标一并清除
+# ---------------------------------------------------------------
+OLD_UPGRADED=0
+if [ -f /etc/config/runtime_env ]; then
+	uci -q get runtime_installer.@runtime_installer[0] >/dev/null 2>&1 || \
+		uci -q add runtime_installer runtime_installer >/dev/null 2>&1
+	for o in path target comps mode; do
+		v=$(uci -q get runtime_env.@runtime_env[0].$o 2>/dev/null) || v=""
+		[ -n "$v" ] && uci -q set runtime_installer.@runtime_installer[0].$o="$v"
+	done
+	uci -q commit runtime_installer >/dev/null 2>&1 || true
+	rm -f /etc/config/runtime_env 2>/dev/null || true
+	OLD_UPGRADED=1
 fi
+rm -f /usr/share/luci/menu.d/luci-app-runtime-env.json \
+	/usr/share/rpcd/acl.d/luci-app-runtime-env.json \
+	/usr/lib/lua/luci/controller/runtime_env.lua \
+	/lib/apk/meta/runtime-env.json /usr/lib/opkg/meta/runtime-env.json \
+	/etc/profile.d/runtime-env.sh \
+	/www/luci-static/resources/app-icons/runtime-env.png 2>/dev/null || true
+rm -rf /usr/libexec/runtime-env /www/luci-static/resources/view/runtime-env 2>/dev/null || true
+[ "$OLD_UPGRADED" = "1" ] && echo "已从旧版「运行时环境」升级：原安装路径与组件选择已迁移，旧入口已移除。"
+
 
 # 让 iStore 立即识别为已安装应用（其判定依据就是 meta json 是否存在，
 # 而 meta 根目录在 apk 系统是 /lib/apk、opkg 系统是 /usr/lib/opkg）
@@ -65,8 +93,8 @@ rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache 2>/dev/null || true
 
 echo ""
 echo "安装完成。"
-echo "  入口一： LuCI → 服务 → 运行时环境"
-echo "  入口二： iStore → 已安装 → 运行时环境增强 → 打开"
+echo "  入口一： LuCI → 服务 → 运行环境安装器"
+echo "  入口二： iStore → 已安装 → 运行环境安装器 → 打开"
 echo ""
 
 # ---------------------------------------------------------------
@@ -81,7 +109,7 @@ if [ "${RTENV_NO_AUTOSTART:-0}" = "1" ]; then
 	exit 0
 fi
 
-DISK=$(/usr/libexec/runtime-env/detect.sh 2>/dev/null | sed -n 's/.*"current":"\([^"]*\)".*/\1/p')
+DISK=$(/usr/libexec/runtime-installer/detect.sh 2>/dev/null | sed -n 's/.*"current":"\([^"]*\)".*/\1/p')
 
 if [ -z "$DISK" ]; then
 	echo "未找到可用安装磁盘（需 ≥4 GB 空闲且可写；无独立数据盘时会用系统分区）。"
@@ -92,10 +120,10 @@ fi
 
 TARGET="$DISK/dev-env"
 
-uci -q get runtime_env.@runtime_env[0] >/dev/null 2>&1 || uci -q add runtime_env runtime_env
-uci -q set runtime_env.@runtime_env[0].path="$DISK"
-uci -q set runtime_env.@runtime_env[0].target="$TARGET"
-uci -q commit runtime_env 2>/dev/null || true
+uci -q get runtime_installer.@runtime_installer[0] >/dev/null 2>&1 || uci -q add runtime_installer runtime_installer
+uci -q set runtime_installer.@runtime_installer[0].path="$DISK"
+uci -q set runtime_installer.@runtime_installer[0].target="$TARGET"
+uci -q commit runtime_installer 2>/dev/null || true
 
 # 十个运行时的全集（status.sh 的 comps 数组恒为 10 项，用于校验解析结果）
 ALL_COMPS="python,nodejs,go,rust,zig,java,deno,bun,luajit,php"
@@ -107,7 +135,7 @@ AUTO_COMPS="python,nodejs,go,rust,zig,java"
 # status.sh 万一取不到结果，按「全都没装」处理，宁可多下也不漏装
 missing_comps() {
 	local out names n
-	out=$(/usr/libexec/runtime-env/status.sh 2>/dev/null)
+	out=$(/usr/libexec/runtime-installer/status.sh 2>/dev/null)
 	[ -n "$out" ] || { echo "$ALL_COMPS"; return; }
 	names=$(printf '%s' "$out" | sed 's/},{/}\
 {/g' | sed -n 's/.*"name":"\([^"]*\)".*/\1/p')
@@ -133,20 +161,20 @@ else
 fi
 
 # 页面单选与真实行为保持一致：记下这次实际使用的策略
-if [ -f /etc/config/runtime_env ]; then
-	uci -q set runtime_env.@runtime_env[0].mode="$AUTO_MODE" 2>/dev/null || true
-	uci -q commit runtime_env 2>/dev/null || true
+if [ -f /etc/config/runtime_installer ]; then
+	uci -q set runtime_installer.@runtime_installer[0].mode="$AUTO_MODE" 2>/dev/null || true
+	uci -q commit runtime_installer 2>/dev/null || true
 fi
 
 if [ "$AUTO_MODE" = "skip" ] && [ -z "$COMPS" ]; then
 	echo "核心运行时（Python / Node.js / Go / Rust / Zig / Java）均已安装，本次仅升级程序与界面。"
-	echo "  Deno / Bun / LuaJIT 为按需安装：打开页面勾选后再点「开始安装」。"
-	echo "  需要全量覆盖重装（含 Deno / Bun / LuaJIT）时： RTENV_FORCE=1 ./$(basename "$0")"
+	echo "  Deno / Bun / LuaJIT / PHP 为按需安装：打开页面勾选后再点「开始安装」。"
+	echo "  需要全量覆盖重装（含 Deno / Bun / LuaJIT / PHP）时： RTENV_FORCE=1 ./$(basename "$0")"
 	echo ""
 	exit 0
 fi
 
-RES=$(RTENV_MODE="$AUTO_MODE" /usr/libexec/runtime-env/start.sh "$TARGET" "$COMPS" 2>/dev/null)
+RES=$(RTENV_MODE="$AUTO_MODE" /usr/libexec/runtime-installer/start.sh "$TARGET" "$COMPS" 2>/dev/null)
 
 case "$RES" in
 	*'"ok":true'*)
@@ -157,7 +185,7 @@ case "$RES" in
 		else
 			echo "  只补装缺失组件： $COMPS（已装的原样保留）"
 		fi
-		echo "  查看进度： LuCI → 服务 → 运行时环境（每行进度条，可随时点「停止安装」）"
+		echo "  查看进度： LuCI → 服务 → 运行环境安装器（每行进度条，可随时点「停止安装」）"
 		;;
 	*)
 		echo "自动安装未启动：$RES"
