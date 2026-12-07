@@ -38,8 +38,25 @@ rt_target() {
 		p=$(uci -q get istore.istore.last_path 2>/dev/null)
 		[ -n "$p" ] && p="$p/dev-env"
 	fi
-	[ -n "$p" ] || p=/mnt/data_mmcblk0p7/dev-env
+	if [ -z "$p" ]; then
+		# 尚无记录时跟随磁盘探测结果，避免落到不存在的默认路径
+		p=$(/usr/libexec/runtime-env/detect.sh 2>/dev/null | sed -n 's/.*"current":"\([^"]*\)".*/\1/p')
+		[ -n "$p" ] && p="$p/dev-env"
+	fi
+	[ -n "$p" ] || p=/opt/dev-env
 	echo "$p"
+}
+
+# 已安装组件的处理方式：skip（默认，已装跳过）| overwrite（覆盖重装）
+rt_mode() {
+	if [ -n "$RTENV_MODE" ]; then
+		echo "$RTENV_MODE"
+		return
+	fi
+	local m
+	m=$(uci -q get runtime_env.@runtime_env[0].mode 2>/dev/null)
+	[ -n "$m" ] || m=skip
+	echo "$m"
 }
 
 rt_free_mb() {
@@ -155,6 +172,19 @@ rt_skip() {
 	[ -f "$dir/.rtenv-version" ] || return 1
 	log "$name 已安装（$(cat "$dir/.rtenv-version" 2>/dev/null)），跳过"
 	return 0
+}
+
+# 覆盖安装前清除旧目录。只允许清安装基准目录内的路径，防止误删系统文件
+rt_wipe() {
+	local dir="$1" name="$2"
+	[ -n "$RTENV_FORCE" ] || return 0
+	[ -e "$dir" ] || return 0
+	case "$dir" in
+		"$RTENV_TARGET"/*) ;;
+		*) warn "拒绝清除安装目录之外的路径：$dir"; return 0 ;;
+	esac
+	log "$name 覆盖安装：清除 $dir（$(rt_size "$dir")）"
+	rm -rf "$dir"
 }
 
 rt_size() {

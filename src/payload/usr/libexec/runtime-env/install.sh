@@ -15,6 +15,14 @@ ARCH=$(rt_arch)
 RTENV_TARGET="$TARGET"
 export RTENV_TARGET
 
+# 已安装组件处理方式：环境变量优先，其次 uci，默认跳过
+RTENV_MODE=$(rt_mode)
+case "$RTENV_MODE" in
+	overwrite) RTENV_FORCE=1 ;;
+	*)         RTENV_MODE=skip; unset RTENV_FORCE ;;
+esac
+export RTENV_MODE RTENV_FORCE
+
 mkdir -p "$TARGET" || die "无法创建目录：$TARGET"
 RTENV_TMP="$TARGET/.rtdl"
 rm -rf "$RTENV_TMP"
@@ -41,6 +49,7 @@ done
 FREE=$(rt_free_mb "$TARGET")
 log "安装基准目录：$TARGET"
 log "CPU 架构：$ARCH    可用空间：${FREE} MB    预计需要：${NEED} MB"
+log "已安装组件处理：$([ "$RTENV_MODE" = overwrite ] && echo '覆盖重装（先删除旧目录）' || echo '跳过（保留现有安装）')"
 [ "$FREE" -ge "$NEED" ] || die "空间不足：需要 ${NEED} MB，$TARGET 仅剩 ${FREE} MB"
 
 # ---------------------------------------------------------------- Python
@@ -65,6 +74,7 @@ install_python() {
 	step "Python $PY_VER"
 	local dest="$TARGET/python" pyarch file url sha
 	rt_skip "$dest" "Python" && return 0
+	rt_wipe "$dest" "Python"
 	case "$ARCH" in
 		aarch64) pyarch=aarch64-unknown-linux-musl ;;
 		x86_64)  pyarch=x86_64-unknown-linux-musl ;;
@@ -111,6 +121,7 @@ install_nodejs() {
 	step "Node.js $NODE_VER"
 	local dest="$TARGET/nodejs" narch file url sha
 	rt_skip "$dest" "Node.js" && return 0
+	rt_wipe "$dest" "Node.js"
 	case "$ARCH" in
 		aarch64) narch=arm64 ;;
 		x86_64)  narch=x64 ;;
@@ -145,6 +156,8 @@ install_go() {
 	step "Go $GO_VER"
 	local dest="$TARGET/go" garch file url sha gopath
 	rt_skip "$dest" "Go" && return 0
+	rt_wipe "$dest" "Go"
+	rt_wipe "$TARGET/go-path" "Go 缓存"
 	case "$ARCH" in
 		aarch64) garch=arm64 ;;
 		x86_64)  garch=amd64 ;;
@@ -181,6 +194,8 @@ install_rust() {
 	step "Rust (rustup, musl 工具链)"
 	local rustup_home="$TARGET/rustup" cargo_home="$TARGET/cargo"
 	rt_skip "$cargo_home" "Rust" && return 0
+	rt_wipe "$cargo_home" "Rust"
+	rt_wipe "$rustup_home" "Rust 工具链"
 	local triple="$ARCH-unknown-linux-musl" sha tc ver
 
 	eval "sha=\$RUSTUP_SHA_$ARCH"
@@ -193,16 +208,35 @@ install_rust() {
 
 	mkdir -p "$rustup_home" "$cargo_home"
 	log "正在安装工具链（约 400 MB，请耐心等待）..."
+
+	# 自定义镜像里若含完整 rustup 分发树（<镜像>/rust/dist/channel-rust-stable.toml），
+	# 工具链也走镜像，避免再连外网
+	local dist_srv=https://rsproxy.cn upd_root=https://rsproxy.cn/rustup m
+	m=$(rt_mirror)
+	m=${m%/}
+	if [ -n "$m" ] && curl -fsI --connect-timeout 6 -m 12 "$m/rust/dist/channel-rust-stable.toml" >/dev/null 2>&1; then
+		dist_srv="$m/rust"
+		upd_root="$m/rust/rustup"
+		log "工具链使用自定义镜像：$dist_srv"
+	fi
+
 	RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
-	RUSTUP_DIST_SERVER=https://rsproxy.cn RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup \
+	RUSTUP_DIST_SERVER="$dist_srv" RUSTUP_UPDATE_ROOT="$upd_root" \
 		"$RTENV_TMP/rustup-init" -y --no-modify-path --profile minimal \
 		--default-toolchain "stable-$triple" >>/dev/null 2>&1 \
 		|| {
-			warn "国内镜像失败，改用官方源重试"
+			warn "首选源失败，改用 rsproxy 重试"
 			RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
+			RUSTUP_DIST_SERVER=https://rsproxy.cn RUSTUP_UPDATE_ROOT=https://rsproxy.cn/rustup \
 				"$RTENV_TMP/rustup-init" -y --no-modify-path --profile minimal \
 				--default-toolchain "stable-$triple" >/dev/null 2>&1
 		}
+	[ -x "$cargo_home/bin/rustc" ] || {
+		warn "镜像均失败，改用官方源重试"
+		RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" \
+			"$RTENV_TMP/rustup-init" -y --no-modify-path --profile minimal \
+			--default-toolchain "stable-$triple" >/dev/null 2>&1
+	}
 	[ -x "$cargo_home/bin/rustc" ] || die "Rust 工具链安装失败"
 	rm -f "$RTENV_TMP/rustup-init"
 
@@ -265,6 +299,8 @@ install_zig() {
 	step "Zig $ZIG_VER"
 	local dest="$TARGET/zig" zarch file url sha
 	rt_skip "$dest" "Zig" && return 0
+	rt_wipe "$dest" "Zig"
+	rt_wipe "$TARGET/zig-cache" "Zig 缓存"
 	case "$ARCH" in
 		aarch64) zarch=aarch64 ;;
 		x86_64)  zarch=x86_64 ;;
@@ -290,6 +326,7 @@ install_java() {
 	step "Java (OpenJDK $JAVA_VER LTS, musl)"
 	local dest="$TARGET/java" file url sha verurl
 	rt_skip "$dest" "Java" && return 0
+	rt_wipe "$dest" "Java"
 	eval "file=\$JAVA_FILE_$ARCH"
 	eval "sha=\$JAVA_SHA_$ARCH"
 	verurl=$(echo "$JAVA_VER" | sed 's/+/%2B/')
@@ -373,6 +410,39 @@ ensure_links() {
 			[ -e "/usr/bin/$b" ] || { [ -e "$d/java/bin/$b" ] && rt_link "$d/java/bin/$b" "$b"; }
 		done
 	fi
+	install_cc_shim
+}
+
+# rustc 直接编译（rustc hello.rs）默认调用 cc 链接。系统没有 cc 时提供一个垫片：
+# 把 gcc 风格的 -Wl,xxx 参数翻译成 LLD 原生参数，让 rustc 开箱可用。
+# 该垫片只做链接，不提供 C 编译能力，也不会覆盖真实存在的 cc。
+install_cc_shim() {
+	[ -x "$TARGET/cargo/bin/rustc" ] || return 0
+	[ -e /usr/bin/rust-lld ] || return 0
+	[ -e /usr/bin/cc ] && return 0
+	[ -e /bin/cc ] && return 0
+	cat > /usr/libexec/runtime-env/cc <<'CCEOF'
+#!/bin/sh
+# 由「运行时环境」生成：gcc 风格链接参数 -> LLD 原生参数
+set -f
+out=""
+for a in "$@"; do
+	case "$a" in
+		-Wl,*)
+			body=${a#-Wl,}
+			oldIFS=$IFS; IFS=,
+			for p in $body; do out="$out $p"; done
+			IFS=$oldIFS
+			;;
+		-nostartfiles|-nodefaultlibs|-m64|-m32) ;;
+		*) out="$out $a" ;;
+	esac
+done
+exec /usr/bin/rust-lld -flavor gnu $out
+CCEOF
+	chmod 755 /usr/libexec/runtime-env/cc
+	ln -sf /usr/libexec/runtime-env/cc /usr/bin/cc
+	log "已提供 cc 链接垫片：rustc 直接编译可用（仅链接 Rust 产物，不提供 C 编译）"
 }
 
 ensure_links

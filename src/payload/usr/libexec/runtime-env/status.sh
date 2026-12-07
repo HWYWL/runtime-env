@@ -11,9 +11,11 @@ FREE=$(rt_free_mb "$DISK" 2>/dev/null)
 [ -n "$FREE" ] || FREE=0
 
 MIRROR=$(rt_mirror 2>/dev/null)
+MODE=$(rt_mode 2>/dev/null)
+[ -n "$MODE" ] || MODE=skip
 
-printf '{"ok":true,"base":"%s","target":"%s","free_mb":%s,"mirror":"%s","comps":[' \
-	"$DISK" "$TARGET" "$FREE" "$MIRROR"
+printf '{"ok":true,"base":"%s","target":"%s","free_mb":%s,"mirror":"%s","mode":"%s","comps":[' \
+	"$DISK" "$TARGET" "$FREE" "$MIRROR" "$MODE"
 
 first=1
 emit() {

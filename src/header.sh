@@ -6,7 +6,7 @@ set -e
 
 [ "$(id -u)" = "0" ] || { echo "请以 root 运行"; exit 1; }
 
-VER=1.0.5
+VER=1.0.6
 echo "=============================================="
 echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"

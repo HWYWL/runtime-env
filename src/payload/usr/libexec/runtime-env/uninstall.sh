@@ -31,6 +31,8 @@ case "$COMP" in
 		rm -rf "$TARGET/rustup" "$TARGET/cargo"
 		rm -f /usr/bin/rustc /usr/bin/cargo /usr/bin/rustup /usr/bin/rustfmt \
 			/usr/bin/cargo-clippy /usr/bin/clippy-driver /usr/bin/rust-lld
+		# cc 垫片由本应用创建时才移除，避免删掉系统真实编译器
+		[ "$(readlink /usr/bin/cc 2>/dev/null)" = "/usr/libexec/runtime-env/cc" ] && rm -f /usr/bin/cc
 		rm -rf /root/.cargo /root/.rustup
 		;;
 	zig)

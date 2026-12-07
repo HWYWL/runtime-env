@@ -24,6 +24,7 @@ if [ "$1" = "purge" ]; then
 	      /usr/bin/java /usr/bin/javac /usr/bin/jar /usr/bin/jshell \
 	      /usr/bin/keytool /usr/bin/javadoc /usr/bin/jlink 2>/dev/null
 	rm -f /etc/profile.d/runtime-env.sh
+	[ "$(readlink /usr/bin/cc 2>/dev/null)" = "/usr/libexec/runtime-env/cc" ] && rm -f /usr/bin/cc
 	rm -f /etc/config/runtime_env
 fi
 

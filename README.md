@@ -29,6 +29,7 @@
 | 磁盘自选 | 下拉列出所有分区（容量、可用、文件系统），默认空闲最多 |
 | 镜像优先 | 每个组件内置多个下载源，逐个尝试，SHA256 校验通过才采用 |
 | 自定义镜像 | 填一个镜像根地址（Gitee / 自建 NAS / 本地 HTTP），优先从它下载，失败自动回退 |
+| 升级策略 | 已安装时可单选「跳过」或「覆盖重装」，覆盖会先清空该组件目录再装 |
 | 幂等 | 已装组件自动跳过；`RTENV_FORCE=1` 可强制重装 |
 | 可单独卸载 | 每个运行时独立卸载，应用卸载后运行时仍可用 |
 
@@ -54,21 +55,21 @@
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.5.run
-chmod +x runtime-env-1.0.5.run
-./runtime-env-1.0.5.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.6.run
+chmod +x runtime-env-1.0.6.run
+./runtime-env-1.0.6.run
 ```
 
 装完会自动在后台开始下载六个运行时（已装好的自动跳过）。如果只想先装界面：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.5.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.6.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.5.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.6.run
 ```
 
 ## 使用
@@ -77,8 +78,15 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.5.run
 
 1. 「安装位置」选择磁盘 —— 默认已选剩余空间最多的分区；
 2. 勾选需要的运行时（默认全选）；
-3. 点「开始安装」，日志会自动滚动到结束；
-4. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
+3. 「已安装组件处理」选 **跳过**（默认）或 **覆盖重装** —— 覆盖会先删除该组件目录，再重新下载；
+4. 点「开始安装」，日志会自动滚动到结束；
+5. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
+
+命令行等价用法：
+
+```sh
+/usr/libexec/runtime-env/start.sh /opt/dev-env python,nodejs,rust overwrite
+```
 
 安装后的目录结构（以 `/mnt/data/dev-env` 为例）：
 
@@ -109,7 +117,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.5.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.5
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.6
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`。
@@ -123,7 +131,7 @@ https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.5
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.5.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.6.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，
@@ -139,7 +147,12 @@ OpenWrt 用的是 musl libc，glibc 二进制会直接报 `not found`（缺 ld-l
 
 **Q：Rust 为什么要装 `rust-lld`？**
 musl 目标默认用 `cc` 当链接器，路由器上通常没有可用的 gcc/binutils，所以配置 `[target.*-musl] linker = "rust-lld"`，
-并用工具链自带的 `rust-lld` 建软链，`cargo build` 开箱可用。
+并用工具链自带的 `rust-lld` 建软链。`cargo build` 直接可用；应用还会在系统本来没有 `cc` 时放一个
+`/usr/bin/cc` 链接垫片，把 gcc 风格的 `-Wl,` 参数翻译给 `rust-lld`，因此 `rustc hello.rs` 也能直接编译。
+该垫片只用于链接 Rust 产物，**不提供 C 编译能力**，也不会覆盖系统已有的 `cc`。
+
+**Q：覆盖重装会丢数据吗？**
+会清掉该组件的目录，包括 Python 的 pip 包、Go 的模块缓存、cargo 与 zig 缓存；其他组件不受影响。默认是「跳过已安装」。
 
 **Q：为什么 Gitee 镜像里没有 Java / rustc？**
 Gitee Release 单个附件上限 100 MB，Java（133 MB）和 rustc（112 MB / 105 MB）超限，需要分卷或继续走官方源。

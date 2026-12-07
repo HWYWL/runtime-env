@@ -120,6 +120,28 @@ return view.extend({
 				E('div', { 'class': 're-rows' }, rows)
 			]),
 
+			E('div', { 'class': 're-card' }, [
+				E('div', { 'class': 're-card-title' }, _('已安装组件处理')),
+				E('div', { 'class': 're-mode' }, [
+					E('label', { 'class': 're-radio' }, [
+						E('input', {
+							type: 'radio', name: 're-mode', value: 'skip',
+							checked: (status.mode === 'overwrite') ? null : 'checked'
+						}),
+						E('span', {}, _('跳过已安装（保留现有数据，推荐）'))
+					]),
+					E('label', { 'class': 're-radio' }, [
+						E('input', {
+							type: 'radio', name: 're-mode', value: 'overwrite',
+							checked: (status.mode === 'overwrite') ? 'checked' : null
+						}),
+						E('span', {}, _('覆盖重装（删除旧目录后重新安装）'))
+					])
+				]),
+				E('div', { 'class': 're-hint' },
+					_('覆盖重装会先删除对应组件目录（Python 的 pip 包、Go 模块缓存、cargo 与 zig 缓存一并清空）再重新下载，仅对该组件生效。'))
+			]),
+
 			E('div', { 'class': 're-actions' }, [
 				E('button', { 'class': 'btn cbi-button cbi-button-apply', id: 're-install' }, _('开始安装')),
 				E('button', { 'class': 'btn cbi-button', id: 're-refresh' }, _('刷新状态')),
@@ -140,7 +162,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.5'
+					_('作者') + ' 一叶秋枫　·　v1.0.6'
 				])
 			])
 		]);
@@ -177,6 +199,9 @@ return view.extend({
 			'.re-badge.re-ok{background:rgba(46,160,67,.18);color:#2ea043}',
 			'.re-uninst{flex-shrink:0}',
 			'.re-actions{display:flex;align-items:center;gap:10px;margin:4px 0 16px;flex-wrap:wrap}',
+			'.re-mode{display:flex;gap:22px;flex-wrap:wrap;margin:2px 0 4px}',
+			'.re-radio{display:flex;align-items:center;gap:7px;cursor:pointer}',
+			'.re-radio input{margin:0}',
 			'.re-log{max-height:340px;overflow:auto;font-size:.82em;line-height:1.5;white-space:pre-wrap;word-break:break-all;margin:0;padding:10px;border-radius:6px;background:rgba(127,127,127,.10)}',
 			'.re-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;padding-top:12px;border-top:1px dashed rgba(127,127,127,.25)}',
 			'.re-author{margin-left:auto;font-size:.86em;opacity:.65}',
@@ -246,6 +271,11 @@ return view.extend({
 		return out;
 	},
 
+	mode: function() {
+		var el = document.querySelector('input[name=re-mode]:checked');
+		return el ? el.value : 'skip';
+	},
+
 	saveMirror: function() {
 		var self = this;
 		var el = document.getElementById('re-mirror');
@@ -275,12 +305,17 @@ return view.extend({
 		if (!comps.length) return this.setMsg(_('请至少选择一个运行时'), true);
 
 		var target = disk + '/dev-env';
+		var mode = this.mode();
+		var st = (this.state.status && this.state.status.comps) || [];
+		if (mode === 'overwrite' && st.some(function(x) { return x.installed; })
+			&& !window.confirm(_('覆盖重装会先删除所选已安装组件的目录（含缓存与 pip 包），然后重新下载安装。确定继续？')))
+			return;
 		var btn = document.getElementById('re-install');
 		if (btn) btn.disabled = true;
 		this.setMsg(_('正在启动安装任务…'));
 		this.showLog(true);
 
-		fs.exec('/usr/libexec/runtime-env/start.sh', [target, comps.join(',')]).then(function(res) {
+		fs.exec('/usr/libexec/runtime-env/start.sh', [target, comps.join(','), mode]).then(function(res) {
 			var r = {};
 			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
 			if (r.ok === false) {

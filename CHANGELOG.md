@@ -1,5 +1,16 @@
 # 更新日志
 
+## v1.0.6（2026-12-07）
+
+- 新增「已安装组件处理」单选：**跳过已安装**（默认）/ **覆盖重装**（先删除组件目录再装）
+  - 覆盖时逐组件清理：Python/Node/Java/Zig 主目录、Go（`go` + `go-path`）、Rust（`cargo` + `rustup`）、`zig-cache`
+  - 清理路径限定在安装基准目录内，避免误删；选项记入 uci（`runtime_env.mode`），命令行第三参数亦可指定
+- 新增 `cc` 链接垫片：系统无 `cc` 时让 `rustc hello.rs` 直接可用（把 `-Wl,` 参数翻译给 `rust-lld`）
+  - 不覆盖真实 `cc`，卸载 Rust / 移除应用时自动清理
+- 自定义镜像若含 `<镜像>/rust/dist/channel-rust-stable.toml`，Rust 工具链也走镜像（探测失败则回退 rsproxy → 官方）
+- `rt_target` 无记录时跟随磁盘探测结果，不再落到不存在的默认路径
+- 页面底部版本号 1.0.6
+
 ## v1.0.5（2026-12-07）
 
 - 应用作者改为 **一叶秋枫**，iStore 卡片「官网」按钮直接指向本 GitHub 仓库
