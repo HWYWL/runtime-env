@@ -2,6 +2,9 @@
 .build/
 *.part
 
+# 构建产物（发布时上传到 GitHub Releases，不入库）
+dist/
+
 # 系统 / 编辑器
 .DS_Store
 Thumbs.db

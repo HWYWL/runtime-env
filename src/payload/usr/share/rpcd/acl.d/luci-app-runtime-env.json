@@ -26,6 +26,9 @@
 				],
 				"/usr/libexec/runtime-env/setjava.sh": [
 					"exec"
+				],
+				"/usr/libexec/runtime-env/stop.sh": [
+					"exec"
 				]
 			},
 			"uci": [
@@ -56,6 +59,9 @@
 					"exec"
 				],
 				"/usr/libexec/runtime-env/setjava.sh": [
+					"exec"
+				],
+				"/usr/libexec/runtime-env/stop.sh": [
 					"exec"
 				]
 			},

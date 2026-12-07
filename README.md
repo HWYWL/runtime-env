@@ -14,6 +14,9 @@
 <sub>安装过程中的实时进度（每个运行时一行、顶部一条整体进度，说明当前在下载还是解压）：
 [docs/screenshots/rtenv-progress.png](docs/screenshots/rtenv-progress.png)。</sub>
 
+<sub>想中途停下就点「停止安装」：已装完的组件保留，未完成的再点「开始安装」续装：
+[docs/screenshots/rtenv-stop.png](docs/screenshots/rtenv-stop.png)。</sub>
+
 ## 为什么需要它
 
 路由器上的 OpenWrt 是 **musl libc** 环境，官方发布的 Python / Node / Java 二进制几乎都是 glibc 版，直接拿过来跑不起来；
@@ -33,12 +36,14 @@
 | 六运行时 | Python / Node.js / Go / Rust / Zig / Java，可任意勾选，「全选 / 全不选」一键切换 |
 | JDK 可选 | Java 可在 JDK 8 / 11 / 17 / 21 / 25（最新 LTS）之间切换，两个架构都有 musl 原生构建 |
 | 实时进度 | 每个运行时行内一条进度条 + 当前动作（下载 xx/共 xx MB、解压、校验、配置…），顶部另有整体进度条 |
+| 随时停止 | 运行中可点「停止安装」，连同子进程一起结束；已装完的保留，再点开始即续装 |
 | 失败可见 | 组件失败标红并提示重试；已完成/等待中的组件分别用绿条与灰条区分 |
 | 全自动 | 应用装好后自动开始在后台下载安装，页面实时滚动日志 |
 | 磁盘自选 | 下拉列出所有分区（容量、可用、文件系统），默认空闲最多 |
 | 镜像优先 | 每个组件内置多个下载源，逐个尝试，SHA256 校验通过才采用 |
 | 自定义镜像 | 填一个镜像根地址（Gitee / 自建 NAS / 本地 HTTP），优先从它下载，失败自动回退 |
-| 升级策略 | 已安装时可单选「跳过」或「覆盖重装」，覆盖会先清空该组件目录再装 |
+| 升级策略 | 已安装时可单选「跳过」或「覆盖重装」，覆盖会先清空该组件目录再装；按钮旁实时显示当前策略 |
+| 升级不误删 | 升级安装默认只补缺失组件，六个都装过时一个字节都不下载 |
 | 幂等 | 已装组件自动跳过；`RTENV_FORCE=1` 可强制重装 |
 | 可单独卸载 | 每个运行时独立卸载，应用卸载后运行时仍可用 |
 
@@ -94,21 +99,28 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.9.run
-chmod +x runtime-env-1.0.9.run
-./runtime-env-1.0.9.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.10.run
+chmod +x runtime-env-1.0.10.run
+./runtime-env-1.0.10.run
 ```
 
-装完会自动在后台开始下载六个运行时（已装好的自动跳过）。如果只想先装界面：
+装完会自动补装缺失的运行时。**升级时六个都装过就只换程序与界面，不下载任何运行时**（已装的不会被删）。
+如果只想先装界面、什么都别下载：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.9.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.10.run
+```
+
+需要像以前一样全量覆盖重装（删旧目录再下）：
+
+```sh
+RTENV_FORCE=1 ./runtime-env-1.0.10.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.9.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.10.run
 ```
 
 ## 使用
@@ -123,6 +135,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.9.run
    每个运行时行内会出现进度条，并实时显示当前动作（`下载 Python 3.13.18 · 35 / 160 MB · 2.1 MB/s`、
    `校验 SHA256`、`解压 py.tar.gz`、`写入 pip 镜像配置`…）；顶部另有一条整体进度条，
    显示「第 3 / 6 个 · 45%」。失败的行会标红并提示重试；
+   中途想停就点旁边的「停止安装」，已装完的组件保留，未完成的再点「开始安装」即可续装；
 5. 重新登录 SSH，或执行 `. /etc/profile.d/runtime-env.sh` 使命令生效。
 
 命令行等价用法：
@@ -161,7 +174,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.9.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.9
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.10
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`。
@@ -175,7 +188,7 @@ https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.9
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.9.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.10.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，
@@ -197,6 +210,10 @@ musl 目标默认用 `cc` 当链接器，路由器上通常没有可用的 gcc/b
 
 **Q：覆盖重装会丢数据吗？**
 会清掉该组件的目录，包括 Python 的 pip 包、Go 的模块缓存、cargo 与 zig 缓存；其他组件不受影响。默认是「跳过已安装」。
+
+**Q：升级新版本会把我已装的运行时重新下载一遍吗？**
+不会（v1.0.10 起）。升级安装默认走「跳过已安装」：六个都装过时只替换程序与界面，不下载任何运行时，
+你手动 `pip install` / `npm i -g` 的东西也不会被动。确实想全量覆盖时用 `RTENV_FORCE=1`。
 
 **Q：为什么 Gitee 镜像里没有 Java / rustc？**
 Gitee Release 单个附件上限 100 MB，Java（133 MB）和 rustc（112 MB / 105 MB）超限，需要分卷或继续走官方源。

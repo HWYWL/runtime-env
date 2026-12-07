@@ -6,7 +6,7 @@
 var STAGE_LABEL = {
 	prep: '准备', download: '下载', verify: '校验', extract: '解压',
 	toolchain: '安装工具链', config: '配置', link: '建立软链',
-	done: '完成', skip: '跳过', fail: '失败'
+	done: '完成', skip: '跳过', fail: '失败', stop: '已停止'
 };
 
 var COMPS = [
@@ -213,7 +213,14 @@ return view.extend({
 
 			E('div', { 'class': 're-actions' }, [
 				E('button', { 'class': 'btn cbi-button cbi-button-apply', id: 're-install' }, _('开始安装')),
+				E('button', {
+					'class': 'btn cbi-button cbi-button-reset',
+					id: 're-stop',
+					disabled: log.running ? null : 'disabled',
+					title: _('结束当前安装任务，已装完的组件保留')
+				}, _('停止安装')),
 				E('button', { 'class': 'btn cbi-button', id: 're-refresh' }, _('刷新状态')),
+				E('span', { 'class': 're-hint re-mode-tip', id: 're-mode-tip' }, this.modeTip(status.mode)),
 				E('span', { 'class': 're-hint', id: 're-msg' }, '')
 			]),
 
@@ -238,7 +245,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.9'
+					_('作者') + ' 一叶秋枫　·　v1.0.10'
 				])
 			])
 		]);
@@ -287,6 +294,7 @@ return view.extend({
 			'.re-pbar>i{display:block;height:100%;width:0;border-radius:5px;background:#2196f3;transition:width .4s ease}',
 			'.re-pbar.re-ok>i{background:#2ea043}',
 			'.re-pbar.re-err>i{background:#d9534f}',
+			'.re-pbar.re-stop>i{background:#8a9199}',
 			'.re-pbar.re-indet>i{width:38%!important;animation:re-slide 1.4s ease-in-out infinite}',
 			'@keyframes re-slide{0%{margin-left:-38%}100%{margin-left:100%}}',
 			'.re-pbar-lg{height:12px;margin:0}',
@@ -294,6 +302,7 @@ return view.extend({
 			'.re-ovpct{font-size:.9em;font-weight:600;opacity:.85}',
 			'.re-ovtext{font-size:.92em;margin:8px 0 10px;line-height:1.5;word-break:break-word}',
 			'.re-actions{display:flex;align-items:center;gap:10px;margin:4px 0 16px;flex-wrap:wrap}',
+			'.re-mode-tip{opacity:.7}',
 			'.re-mode{display:flex;gap:22px;flex-wrap:wrap;margin:2px 0 4px}',
 			'.re-radio{display:flex;align-items:center;gap:7px;cursor:pointer}',
 			'.re-radio input{margin:0}',
@@ -356,6 +365,13 @@ return view.extend({
 		var btn = document.getElementById('re-install');
 		if (btn) btn.addEventListener('click', function() { self.doInstall(); });
 
+		var stp = document.getElementById('re-stop');
+		if (stp) stp.addEventListener('click', function() { self.doStop(); });
+
+		document.querySelectorAll('input[name=re-mode]').forEach(function(r) {
+			r.addEventListener('change', function() { self.updateModeTip(); });
+		});
+
 		var rf = document.getElementById('re-refresh');
 		if (rf) rf.addEventListener('click', function() { self.refresh(); });
 
@@ -397,6 +413,19 @@ return view.extend({
 	mode: function() {
 		var el = document.querySelector('input[name=re-mode]:checked');
 		return el ? el.value : 'skip';
+	},
+
+	// 「开始安装」旁显示本次会采用的策略，避免误点覆盖
+	modeTip: function(m) {
+		var mode = m || this.mode();
+		return (mode === 'overwrite')
+			? _('当前策略：覆盖重装（删除旧目录后重新下载）')
+			: _('当前策略：跳过已安装（只补缺失的组件）');
+	},
+
+	updateModeTip: function() {
+		var el = document.getElementById('re-mode-tip');
+		if (el) el.textContent = this.modeTip();
 	},
 
 	saveMirror: function() {
@@ -481,11 +510,36 @@ return view.extend({
 				if (btn) btn.disabled = false;
 				return;
 			}
+			var sb = document.getElementById('re-stop');
+			if (sb) sb.disabled = false;
 			self.setMsg(_('安装中，请勿关闭页面…'));
 			self.startPoll();
 		}).catch(function(e) {
 			self.setMsg(_('启动失败：') + e, true);
 			if (btn) btn.disabled = false;
+		});
+	},
+
+	doStop: function() {
+		var self = this;
+		if (!window.confirm(_('确定停止当前安装任务？已装完的组件保留，未完成的重新点「开始安装」即可续装。'))) return;
+		var b = document.getElementById('re-stop');
+		if (b) b.disabled = true;
+		this.setMsg(_('正在停止…'));
+		fs.exec('/usr/libexec/runtime-env/stop.sh', []).then(function(res) {
+			var r = {};
+			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
+			if (r.ok === false) {
+				self.setMsg(r.msg || _('停止失败'), true);
+				if (b) b.disabled = false;
+				return;
+			}
+			self.setMsg(r.msg || _('已停止安装任务'));
+			self.pollOnce();
+			self.refresh();
+		}).catch(function(e) {
+			self.setMsg(_('停止失败：') + e, true);
+			if (b) b.disabled = false;
 		});
 	},
 
@@ -506,6 +560,7 @@ return view.extend({
 			var isFail = failList.indexOf(c.name) >= 0;
 			var isDone = doneList.indexOf(c.name) >= 0;
 			var isCur = active && p.comp === c.name;
+			var isStopped = !active && p && p.stage === 'stop' && p.comp === c.name;
 			var inRun = !runList.length || runList.indexOf(c.name) >= 0;
 
 			if (isCur) {
@@ -518,6 +573,11 @@ return view.extend({
 				var det = p.detail || '';
 				desc.textContent = (det.indexOf(lab) === 0) ? det : (lab + '：' + det);
 				desc.style.opacity = '.85';
+			} else if (isStopped) {
+				bar.className = 're-pbar';
+				fill.style.width = '0%';
+				desc.textContent = _('已停止（未装完）');
+				desc.style.opacity = '.7';
 			} else if (!inRun) {
 				bar.className = 're-pbar';
 				fill.style.width = '0%';
@@ -561,12 +621,23 @@ return view.extend({
 			ovTxt.textContent = (!olab || odet.indexOf(olab) === 0) ? odet : (olab + '：' + odet);
 		} else if (r && r.done) {
 			var m = /__RTENV_DONE__ rc=(\d+)/.exec(r.text || '');
+			var rc = m ? m[1] : '';
+			// rc=130 是「手动停止」，用灰条表示，不算失败也不算完成
+			var stopped = (rc === '130');
 			// 退出码非 0 或有失败组件都算未完成
-			var bad = !!(m && m[1] !== '0') || !!(p && p.failed);
-			ovWrap.className = 're-pbar re-pbar-lg' + (bad ? ' re-err' : ' re-ok');
-			ovBar.style.width = '100%';
-			ovPct.textContent = bad ? _('有组件未完成') : _('已完成 100%');
-			if (p && p.detail) ovTxt.textContent = p.detail;
+			var bad = !stopped && ((m && rc !== '0') || !!(p && p.failed));
+			ovWrap.className = 're-pbar re-pbar-lg' + (stopped ? ' re-stop' : (bad ? ' re-err' : ' re-ok'));
+			ovBar.style.width = stopped
+				? ((parseInt(p && p.overall, 10) || 0) + '%')
+				: '100%';
+			ovPct.textContent = stopped
+				? _('已手动停止')
+				: (bad ? _('有组件未完成') : _('已完成 100%'));
+			if (stopped) {
+				ovTxt.textContent = _('已手动停止：已装完的组件保留，未完成的再点「开始安装」续装');
+			} else if (p && p.detail) {
+				ovTxt.textContent = p.detail;
+			}
 		}
 	},
 
@@ -610,8 +681,12 @@ return view.extend({
 				self.stopPoll();
 				var btn = document.getElementById('re-install');
 				if (btn) btn.disabled = false;
+				var sb = document.getElementById('re-stop');
+				if (sb) sb.disabled = true;
 				var m = /__RTENV_DONE__ rc=(\d+)/.exec(r.text || '');
-				if (m && m[1] !== '0')
+				if (m && m[1] === '130')
+					self.setMsg(_('安装已手动停止，未完成的组件可再点「开始安装」续装'));
+				else if (m && m[1] !== '0')
 					self.setMsg(_('安装结束，但存在错误，请查看日志'), true);
 				else
 					self.setMsg(_('安装完成，重新登录 SSH 或执行 . /etc/profile.d/runtime-env.sh 生效'));
@@ -620,6 +695,8 @@ return view.extend({
 				self.stopPoll();
 				var b2 = document.getElementById('re-install');
 				if (b2) b2.disabled = false;
+				var s2 = document.getElementById('re-stop');
+				if (s2) s2.disabled = true;
 			}
 		}).catch(function() { /* 忽略瞬时错误 */ });
 	},

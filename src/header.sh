@@ -16,7 +16,7 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.9
+VER=1.0.10
 echo "=============================================="
 echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
@@ -70,8 +70,10 @@ echo "  入口二： iStore → 已安装 → 运行时环境增强 → 打开"
 echo ""
 
 # ---------------------------------------------------------------
-# 安装完应用即自动开始下载六个运行时（幂等：已装组件会跳过）
-# 想只装界面不做下载时，执行 RTENV_NO_AUTOSTART=1 ./xxx.run
+# 安装完应用即自动开始下载缺失的运行时
+#  · 升级安装（覆盖旧版本）默认走 skip：已装组件原样保留，只补缺失的
+#  · 只有 RTENV_FORCE=1 ./xxx.run 才会全量覆盖重装
+#  · 完全不动运行时：RTENV_NO_AUTOSTART=1 ./xxx.run
 # ---------------------------------------------------------------
 if [ "${RTENV_NO_AUTOSTART:-0}" = "1" ]; then
 	echo "已跳过自动下载（RTENV_NO_AUTOSTART=1）。打开页面点「开始安装」即可。"
@@ -95,14 +97,50 @@ uci -q set runtime_env.@runtime_env[0].path="$DISK"
 uci -q set runtime_env.@runtime_env[0].target="$TARGET"
 uci -q commit runtime_env 2>/dev/null || true
 
-RES=$(/usr/libexec/runtime-env/start.sh "$TARGET" "python,nodejs,go,rust,zig,java" 2>/dev/null)
+ALL_COMPS="python,nodejs,go,rust,zig,java"
+
+# 还没装上的组件（status.sh 的 comps 数组里 installed=false 的项）
+missing_comps() {
+	/usr/libexec/runtime-env/status.sh 2>/dev/null \
+		| sed 's/},{/}\
+{/g' | grep '"installed":false' \
+		| sed -n 's/.*"name":"\([^"]*\)".*/\1/p' | tr '\n' ',' | sed 's/,$//'
+}
+
+# 升级不改动已装运行时：默认 skip，只有 RTENV_FORCE=1 才全量覆盖
+if [ "${RTENV_FORCE:-0}" = "1" ]; then
+	AUTO_MODE=overwrite
+	COMPS="$ALL_COMPS"
+else
+	AUTO_MODE=skip
+	COMPS=$(missing_comps)
+fi
+
+# 页面单选与真实行为保持一致：记下这次实际使用的策略
+if [ -f /etc/config/runtime_env ]; then
+	uci -q set runtime_env.@runtime_env[0].mode="$AUTO_MODE" 2>/dev/null || true
+	uci -q commit runtime_env 2>/dev/null || true
+fi
+
+if [ "$AUTO_MODE" = "skip" ] && [ -z "$COMPS" ]; then
+	echo "六个运行时均已安装，本次仅升级程序与界面，未下载任何运行时。"
+	echo "  需要全量覆盖重装时： RTENV_FORCE=1 ./$(basename "$0")"
+	echo ""
+	exit 0
+fi
+
+RES=$(RTENV_MODE="$AUTO_MODE" /usr/libexec/runtime-env/start.sh "$TARGET" "$COMPS" 2>/dev/null)
 
 case "$RES" in
 	*'"ok":true'*)
-		echo "已在后台开始全自动安装（已装好的组件会自动跳过）。"
+		echo "已在后台开始安装。"
 		echo "  安装位置： $TARGET"
-		echo "  未装组件合计约 2.1 GB，视网速需要数分钟"
-		echo "  查看进度： LuCI → 服务 → 运行时环境（页面会自动滚动日志）"
+		if [ "$AUTO_MODE" = "overwrite" ]; then
+			echo "  覆盖重装： $COMPS（旧目录先删除再重新下载）"
+		else
+			echo "  只补装缺失组件： $COMPS（已装的原样保留）"
+		fi
+		echo "  查看进度： LuCI → 服务 → 运行时环境（每行进度条，可随时点「停止安装」）"
 		;;
 	*)
 		echo "自动安装未启动：$RES"
