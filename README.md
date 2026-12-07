@@ -20,7 +20,7 @@
 <sub>Python / Node.js / Java 都可以在行内下拉框里切换版本，选中的版本与当前已装不一致时会提示替换：
 [docs/screenshots/rtenv-versions.png](docs/screenshots/rtenv-versions.png)。</sub>
 
-<sub>v1.0.13 起新增 Deno（2.8 / 2.9）、Bun（1.4.x）、LuaJIT（2.1），同样支持行内选版本：
+<sub>v1.0.14 起新增 Deno（2.8 / 2.9）、Bun（1.4.x）、LuaJIT（2.1），同样支持行内选版本：
 [docs/screenshots/rtenv-denobun.png](docs/screenshots/rtenv-denobun.png)。</sub>
 
 ## 为什么需要它
@@ -41,6 +41,7 @@
 |---|---|
 | 九运行时 | Python / Node.js / Go / Rust / Zig / Java / Deno / Bun / LuaJIT，可任意勾选，「全选 / 全不选」一键切换 |
 | 版本可选 | Python 可选 3.11 / 3.12 / 3.13 / 3.14 / 3.15，Node.js 可选 22 / 24 / 26 三条 LTS 主线，Java 可选 JDK 8 / 11 / 17 / 21 / 25，Deno 可选 2.8 / 2.9 线，Bun 取 1.4.x 稳定线，LuaJIT 为 2.1；切换后重装自动替换旧版本 |
+| 界面自带样式 | 不依赖主题的 `btn / cbi-*` 类，自备字体、配色与控件样式；换主题、开深色模式外观都不变（实测 maofan / bootstrap / bootstrap-dark 一致） |
 | 实时进度 | 每个运行时行内一条进度条 + 当前动作（下载 xx/共 xx MB、解压、校验、配置…），顶部另有整体进度条 |
 | 随时停止 | 运行中可点「停止安装」，连同子进程一起结束；已装完的保留，再点开始即续装 |
 | 失败可见 | 组件失败标红并提示重试；已完成/等待中的组件分别用绿条与灰条区分 |
@@ -108,28 +109,28 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.13.run
-chmod +x runtime-env-1.0.13.run
-./runtime-env-1.0.13.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.14.run
+chmod +x runtime-env-1.0.14.run
+./runtime-env-1.0.14.run
 ```
 
 装完会自动补装缺失的运行时。**升级时六个都装过就只换程序与界面，不下载任何运行时**（已装的不会被删）。
 如果只想先装界面、什么都别下载：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.13.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.14.run
 ```
 
 需要像以前一样全量覆盖重装（删旧目录再下）：
 
 ```sh
-RTENV_FORCE=1 ./runtime-env-1.0.13.run
+RTENV_FORCE=1 ./runtime-env-1.0.14.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.13.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.14.run
 ```
 
 ## 使用
@@ -190,7 +191,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.13.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.13
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.14
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`；
@@ -206,7 +207,7 @@ Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linu
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.13.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.14.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，

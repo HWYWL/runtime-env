@@ -1,5 +1,19 @@
 # 更新日志
 
+## v1.0.14（2026-12-07）
+
+**界面自带主题，不再随 LuCI 主题变化。**
+
+- 原先卡片的边框、按钮、输入框、下拉框全部复用主题的 `btn / cbi-button / cbi-input-*` 类，
+  所以同一页面在 maofan、bootstrap、bootstrap-dark 下长相完全不同（边框、圆角、按钮配色、字体都在变）
+- 现在页面内所有控件改为自有的 `.re-btn / .re-input / .re-select / .re-check`，并给根容器 `#re-root` 固定
+  字体栈、字号、前景色、背景色与 `color-scheme: light`，只用固定色值（不再用 `rgba(127,127,127,*)` 这类跟随明暗的半透明灰）
+- 关键属性加 `#re-root` 前缀提高特异性，并对主题可能存在的 `min-height / appearance / ::before` 自绘做显式还原，
+  因此换主题、开深色模式都保持同一外观（实测 maofan / bootstrap / bootstrap-dark 三种主题计算样式完全一致）
+- 下拉框改用内联 SVG 箭头（`appearance:none` + 自带背景图），不再依赖主题的 select 装饰
+- 复选框与单选按钮使用 `accent-color` 的原生绘制，主题自绘的伪元素已清除
+- 视觉基线仍是 maofan 主题下的原有观感：`#f4f6f9` 页面底、白色卡片、`#e6eaf0` 细边、9px 圆角、13px 按钮文字
+
 ## v1.0.13（2026-12-07）
 
 **新增三个运行时：Deno、Bun、LuaJIT。**
