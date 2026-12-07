@@ -83,6 +83,9 @@ return view.extend({
 	selDesc: function(comp, info, c) {
 		if (comp === 'java')
 			return ((info.vnd || 'OpenJDK') + _(' musl 构建') + '（JDK ' + info.key + ' LTS）');
+		// 8.6 上游还没有静态构建，用的是 Alpine musl 构建 + 随包依赖库
+		if (comp === 'php' && info.key === '86')
+			return _('Alpine musl 构建 + 随包依赖库（上游暂无静态版）');
 		return c.desc;
 	},
 
