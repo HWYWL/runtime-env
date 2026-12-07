@@ -113,28 +113,28 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 ### 方式二：命令行安装 `.run`
 
 ```sh
-wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.14.run
-chmod +x runtime-env-1.0.14.run
-./runtime-env-1.0.14.run
+wget https://github.com/HWYWL/runtime-env/releases/latest/download/runtime-env-1.0.15.run
+chmod +x runtime-env-1.0.15.run
+./runtime-env-1.0.15.run
 ```
 
 装完会自动补装缺失的运行时。**升级时六个都装过就只换程序与界面，不下载任何运行时**（已装的不会被删）。
 如果只想先装界面、什么都别下载：
 
 ```sh
-RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.14.run
+RTENV_NO_AUTOSTART=1 ./runtime-env-1.0.15.run
 ```
 
 需要像以前一样全量覆盖重装（删旧目录再下）：
 
 ```sh
-RTENV_FORCE=1 ./runtime-env-1.0.14.run
+RTENV_FORCE=1 ./runtime-env-1.0.15.run
 ```
 
 ### 方式三：装到指定目录
 
 ```sh
-RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.14.run
+RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.15.run
 ```
 
 ## 使用
@@ -195,7 +195,7 @@ RTENV_TARGET=/mnt/sda1/dev-env ./runtime-env-1.0.14.run
 **自定义镜像**：页面「下载源（可选）」填镜像根地址即可，例如
 
 ```
-https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.14
+https://gitee.com/<用户名>/<仓库>/releases/download/v1.0.15
 ```
 
 镜像目录里文件名需与官方一致（`node-v26.13.1-linux-arm64-musl.tar.xz` 等）；Rust 走 `rustup-init-<arch>`；
@@ -211,7 +211,7 @@ Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linu
 
 ```sh
 ./build.sh <owner>/<repo>      # 或 export GH_REPO=owner/repo
-# 产物：dist/runtime-env-1.0.14.run（+ .sha256）
+# 产物：dist/runtime-env-1.0.15.run（+ .sha256）
 ```
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，

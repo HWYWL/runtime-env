@@ -1,5 +1,19 @@
 # 更新日志
 
+## v1.0.15（2026-12-07）
+
+**修复 25.x 固件上勾选框（复选框）看不见的问题。**
+
+- 现象：ImmortalWrt 25.12 / OpenWrt 25.x 的 maofan 主题把 `input[type=checkbox]` 设成
+  `appearance:none`，再用 `::before`（方框）/`::after`（对勾）两个伪元素自行绘制；
+  v1.0.14 为了「统一外观」把这两个伪元素 `content:none` 掉了，却仍依赖 `appearance:auto` 交给浏览器原生绘制——
+  在 25.x 上 `appearance` 已被主题锁成 `none`，原生绘制不会发生，于是复选框整块消失（只剩 16px 空白）
+- 现在勾选框完全自绘：`appearance:none` + 16px 方框（`#c9d2dd` 边、4px 圆角、白底），
+  选中时 `#1f6feb` 填充 + 内联 SVG 白色对勾；单选按钮同样是自绘圆点
+- 同时用 `!important` 屏蔽主题的 `::before/::after`（含 `mask`、`box-shadow`、`background`），
+  避免 24.10 / 25.x 两代主题各画一份、叠成深色方块
+- 24.10.8（x86_64）与 25.12（aarch64）实测：全选/全不透切换、逐项勾选、深色模式下均显示正常
+
 ## v1.0.14（2026-12-07）
 
 **界面自带主题，不再随 LuCI 主题变化。**

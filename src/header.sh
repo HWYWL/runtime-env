@@ -16,7 +16,7 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.14
+VER=1.0.15
 echo "=============================================="
 echo " 运行时环境增强 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"

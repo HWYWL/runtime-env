@@ -272,7 +272,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.14'
+					_('作者') + ' 一叶秋枫　·　v1.0.15'
 				])
 			])
 		]);
@@ -335,11 +335,22 @@ return view.extend({
 			'#re-root #re-mirror{width:100%;max-width:100%;display:block}',
 			'#re-root .re-input:focus,#re-root .re-select:focus{border-color:#1f6feb;',
 			'box-shadow:0 0 0 3px rgba(31,111,235,.12)}',
-			'#re-root input[type=checkbox],#re-root input[type=radio]{appearance:auto;-webkit-appearance:auto;',
-			'accent-color:#1f2328;width:15px;height:15px;margin:0;padding:0;border:0;background:none;',
-			'box-shadow:none;transform:none;position:static;vertical-align:middle;flex:0 0 auto}',
-			'#re-root input[type=checkbox]::before,#re-root input[type=radio]::before,',
-			'#re-root input[type=checkbox]::after,#re-root input[type=radio]::after{content:none;display:none}',
+			'#re-root input[type=checkbox],#re-root input[type=radio]{appearance:none;-webkit-appearance:none;',
+			'width:16px;height:16px;margin:2px 0 0;padding:0;border:1.5px solid #aab5c4;border-radius:4px;',
+			'background-color:#ffffff;background-repeat:no-repeat;background-position:center;background-size:11px 11px;',
+			'box-shadow:none;transform:none;position:relative;vertical-align:middle;flex:0 0 auto;cursor:pointer;',
+			'transition:background-color .15s ease,border-color .15s ease}',
+			'#re-root input[type=checkbox]:hover,#re-root input[type=radio]:hover{border-color:#9fabbd}',
+			'#re-root input[type=checkbox]:checked,#re-root input[type=radio]:checked{background-color:#1f6feb;border-color:#1f6feb}',
+			'#re-root input[type=checkbox]:checked{background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22 fill=%22none%22 stroke=%22%23ffffff%22 stroke-width=%222.2%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3.4 8.5l3.1 3.1 6.1-6.5%22/%3E%3C/svg%3E")}',
+			'#re-root input[type=radio]{border-radius:50%}',
+			'#re-root input[type=radio]:checked{background-image:radial-gradient(circle at center,#ffffff 0 3.2px,transparent 3.6px)}',
+			'#re-root input[type=checkbox]:focus-visible,#re-root input[type=radio]:focus-visible{outline:2px solid rgba(31,111,235,.45);outline-offset:1px}',
+			/* 25.x 主题（maofan 等）用 ::before/::after 伪装勾选框，这里彻底屏蔽，改用上面的自绘样式 */
+			'#re-root input[type=checkbox]::before,#re-root input[type=checkbox]::after,',
+			'#re-root input[type=radio]::before,#re-root input[type=radio]::after{content:none!important;display:none!important;',
+			'width:0!important;height:0!important;border:0!important;background:none!important;',
+			'box-shadow:none!important;mask:none!important;-webkit-mask:none!important}',
 			'#re-root .re-hint{font-size:12.5px;color:#6a7482;margin-top:8px;line-height:1.55}',
 			'#re-root .re-row{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px;',
 			'padding:11px 2px;border-top:1px solid #eef1f5;cursor:pointer;font-weight:400}',
