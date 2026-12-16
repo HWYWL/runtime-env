@@ -127,7 +127,12 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 
 ### 方式一：iStore 商店
 
-在 iStore 里搜索「运行环境安装器」安装即可（商店卡片的官网按钮指向本仓库）。
+已向 iStore 应用商店提交上架审核，合并后可在 iStore 搜索「运行环境安装器」安装（商店卡片的官网按钮指向本仓库）：
+
+- 商店元数据：<https://github.com/istoreos/openwrt-app-meta/pull/760>（`app-meta-runtime-installer`）
+- 安装包：<https://github.com/istoreos/istore-repo/pull/875>（`luci-app-runtime-installer`，x86_64 / aarch64，含 ipk 与 apk）
+
+审核通过前请使用方式二或方式三安装 `.run`，或下载本仓库 Release / 自行构建 ipk、apk 手动安装。
 
 ### 方式二：命令行安装 `.run`
 
@@ -238,6 +243,22 @@ Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linu
 
 `.run` 的结构就是 `header.sh` + `payload.tgz`，`__PAYLOAD_BELOW__` 之后是 tar.gz 载荷，
 安装时解包到自己身上再 `tar -xzf` 到 `/`。源码里的 `HWYWL/runtime-env` 占位符在构建时替换为真实仓库地址。
+
+### iStore 软件包（ipk / apk）
+
+除 `.run` 外，仓库也提供上架 iStore 官方商店用的标准安装包：
+
+```sh
+sh build-istore.sh      # OpenWrt 24.10（opkg）：dist/istore/ipk/<arch>/*.ipk
+sh build-apk.sh         # OpenWrt 25.12+（apk）：dist/istore/apk/<arch>/*.apk（需 Linux root，WSL 亦可）
+```
+
+- 架构：ipk 为 `x86_64`、`aarch64_cortex-a53`；apk 为 `x86_64`、`aarch64_generic`
+- 主包 `luci-app-runtime-installer` 只装脚本与 LuCI 界面；内置的 unzip / glibc 兼容层 / LuaJIT 按架构区分，
+  构建时按 `istore/luci-app-runtime-installer/Makefile` 里的 `PKG_HASH` 从 GitHub Release 下载并校验
+- iStore 元数据（`runtime-installer.json`）、图标、`istorea/istoree` 钩子由 `app-meta-runtime-installer` 提供
+  （见 `istore/app-meta-runtime-installer/`，提交到 `istoreos/openwrt-app-meta` 后由 CI 构建发布）
+- 安装/升级会迁移旧版 `runtime_env` 配置并清理旧入口；卸载会停止进行中的安装任务、清理空目录，已装运行时保留在数据盘
 
 ## 常见问题
 

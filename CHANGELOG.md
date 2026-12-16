@@ -1,5 +1,18 @@
 # 更新日志
 
+## iStore 商店打包（2026-12-16）
+
+**补齐 iStore 软件包（ipk / apk），提交上架审核。**
+
+- 新增 `build-istore.sh`（opkg/ipk）与 `build-apk.sh`（apk）：按 `x86_64` 与 `aarch64` 分别产出
+  `luci-app-runtime-installer` 安装包；内置资产按 `PKG_HASH` 从 GitHub Release 下载并校验
+- 主包只装脚本与界面；iStore 元数据（meta JSON、图标、`istorea/istoree` 钩子）由 `app-meta-runtime-installer` 提供，
+  避免两个包文件冲突（同步脚本与打包 Makefile 一并清理了重复的 meta/图标）
+- 安装/升级自动迁移旧版 `runtime_env` 配置、清理旧入口与旧 `.run` 留下的另一架构资产；卸载停止安装任务、清理空目录，
+  已装运行时保留在数据盘
+- 提交审核：`openwrt-app-meta` PR #760（元数据）、`istore-repo` PR #875（x86_64/aarch64 ipk + apk）
+- 验证：OpenWrt 24.10.8 x86_64 安装、LuCI 页面、iStore 同款卸载命令均通过；apk 在 Alpine apk-tools 3.0.9 测试根完成安装/卸载
+
 ## v1.0.19（2026-12-07）
 
 **修一个会让整站 500 的兼容性问题：旧版 LuCI（Lua 界面）固件装完打不开网页。**

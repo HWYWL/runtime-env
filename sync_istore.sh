@@ -14,6 +14,10 @@ rm -rf "$DEST"
 mkdir -p "$DEST"
 cp -a src/payload/. "$DEST/"
 rm -rf "$DEST/usr/libexec/runtime-installer/assets"
+# iStore 元数据、图标与 istorea/istoree 钩子由 app-meta-runtime-installer 提供，
+# 主包（luci-app-runtime-installer）不再重复安装，避免两个包文件冲突
+rm -rf "$DEST/lib" "$DEST/usr/lib/opkg" "$DEST/usr/libexec/istorea" \
+	"$DEST/usr/libexec/istoree" "$DEST/www/luci-static/resources/app-icons"
 
 mkdir -p "$DEST/etc/config"
 cp "istore/$PKG/config/runtime_installer" "$DEST/etc/config/runtime_installer"

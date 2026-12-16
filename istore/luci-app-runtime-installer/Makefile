@@ -63,7 +63,6 @@ define Package/luci-app-runtime-installer/install
 		$(1)/usr/share/luci/menu.d \
 		$(1)/usr/share/rpcd/acl.d \
 		$(1)/www/luci-static/resources/view/runtime-installer \
-		$(1)/www/luci-static/resources/app-icons \
 		$(1)/etc/config
 	$(INSTALL_BIN) ./files/usr/libexec/runtime-installer/*.sh $(1)/usr/libexec/runtime-installer/
 	$(INSTALL_DATA) ./files/usr/libexec/runtime-installer/versions.conf $(1)/usr/libexec/runtime-installer/
@@ -74,7 +73,6 @@ define Package/luci-app-runtime-installer/install
 	$(INSTALL_DATA) ./files/usr/share/rpcd/acl.d/luci-app-runtime-installer.json $(1)/usr/share/rpcd/acl.d/
 	$(INSTALL_DATA) ./files/www/luci-static/resources/view/runtime-installer/main.js $(1)/www/luci-static/resources/view/runtime-installer/
 	$(INSTALL_CONF) ./files/etc/config/runtime_installer $(1)/etc/config/runtime_installer
-	$(INSTALL_DATA) ./files/www/luci-static/resources/app-icons/runtime-installer.png $(1)/www/luci-static/resources/app-icons/
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/assets/unzip-$(ASSET_ARCH) $(1)/usr/libexec/runtime-installer/assets/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/assets/glibc-$(ASSET_ARCH).tar.gz $(1)/usr/libexec/runtime-installer/assets/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/assets/luajit-$(ASSET_ARCH).tar.gz $(1)/usr/libexec/runtime-installer/assets/
