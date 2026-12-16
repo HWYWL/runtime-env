@@ -132,7 +132,7 @@ OpenWrt 从 25.x 起把包管理器从 **opkg** 换成了 **apk**，两套体系
 - 商店元数据：<https://github.com/istoreos/openwrt-app-meta/pull/760>（`app-meta-runtime-installer`）
 - 安装包：<https://github.com/istoreos/istore-repo/pull/875>（`luci-app-runtime-installer`，x86_64 / aarch64，含 ipk 与 apk）
 
-审核通过前请使用方式二或方式三安装 `.run`，或下载本仓库 Release / 自行构建 ipk、apk 手动安装。
+审核通过前请使用方式二或方式三安装 `.run`，或自行构建 ipk、apk 手动安装。
 
 ### 方式二：命令行安装 `.run`
 
