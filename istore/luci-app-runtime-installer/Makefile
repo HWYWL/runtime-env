@@ -14,7 +14,7 @@ PKG_MAINTAINER:=一叶秋枫 <https://github.com/HWYWL>
 # 内置资产包（两个架构合计 ~3.4 MB）：打新版本时随 release 上传
 PKG_SOURCE:=runtime-installer-$(PKG_VERSION)-assets.tar.gz
 PKG_SOURCE_URL:=https://github.com/HWYWL/runtime-env/releases/download/v$(PKG_VERSION)
-PKG_HASH:=24194f8e51f3d0dbe410e13194f167f2c9f13134bd601d034966e307208b7a47
+PKG_HASH:=d214094927720c143d87c975ab9bf2cec2c2219cf0311adfe1ca2ea7b61b189d
 
 PKG_BUILD_PARALLEL:=1
 
