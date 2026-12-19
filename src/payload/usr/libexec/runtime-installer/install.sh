@@ -320,9 +320,27 @@ install_rust() {
 	rt_skip "$cargo_home" "Rust" && return 0
 	rt_wipe "$cargo_home" "Rust"
 	rt_wipe "$rustup_home" "Rust 工具链"
-	local triple="$ARCH-unknown-linux-musl" sha tc ver
+	local triple="$ARCH-unknown-linux-musl" sha sha_file tc ver
 
-	eval "sha=\$RUSTUP_SHA_$ARCH"
+	# rustup-init 是滚动更新的二进制（官方随 rustup 发版更新），写死在 versions.conf 的
+	# SHA 会过时 → 校验失败导致 Rust 装不上。优先读官方的 rustup-init.sha256 拿到当前值，
+	# 拿不到再回退到 versions.conf 里的常量（该常量仅作兜底，可能滞后）。
+	sha_file="$RTENV_TMP/rustup-init.sha256"
+	rm -f "$sha_file"
+	sha=""
+	if rt_fetch "https://static.rust-lang.org/rustup/dist/$triple/rustup-init.sha256" "$sha_file" 2>/dev/null ||
+	   rt_fetch "https://rsproxy.cn/rustup/dist/$triple/rustup-init.sha256" "$sha_file" 2>/dev/null; then
+		sha=$(awk '{print $1}' "$sha_file" 2>/dev/null | tr -d '\r\n')
+		# 只接受 64 位十六进制 sha256
+		case "$sha" in
+			*[!0-9a-fA-F]*|"") sha="" ;;
+		esac
+		[ ${#sha} -eq 64 ] || sha=""
+		[ -n "$sha" ] && log "rustup-init 校验值取自官方 .sha256：$(printf '%s' "$sha" | cut -c1-12)…"
+	fi
+	rm -f "$sha_file"
+	[ -n "$sha" ] || { eval "sha=\$RUSTUP_SHA_$ARCH"; log "未能读取官方 .sha256，回退使用内置校验值：$(printf '%s' "$sha" | cut -c1-12)…"; }
+
 	urls=$(rt_urls "rustup-init-$ARCH" \
 		"https://rsproxy.cn/rustup/dist/$triple/rustup-init" \
 		"https://static.rust-lang.org/rustup/dist/$triple/rustup-init")
@@ -367,7 +385,9 @@ install_rust() {
 	rm -f "$RTENV_TMP/rustup-init"
 
 	# x86_64 的 rustc/cargo 动态依赖 libgcc_s.so.1（musl 自身不提供，aarch64 产物不需要）
-	if ! "$cargo_home/bin/rustc" -V >/dev/null 2>&1; then
+	# 注意：cargo/bin/rustc 是 rustup 代理（多调用二进制），需带 RUSTUP_HOME/CARGO_HOME 才能找到工具链，
+	# 否则会误报「rustc 仍无法运行」（~/.rustup 软链在函数末尾才建立）
+	if ! RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" "$cargo_home/bin/rustc" -V >/dev/null 2>&1; then
 		if [ ! -e /usr/lib/libgcc_s.so.1 ] && [ ! -e /lib/libgcc_s.so.1 ]; then
 			log "补齐 libgcc_s.so.1（rustc 运行时依赖）"
 			rt_pkg_ensure libgcc1 || true
@@ -380,7 +400,7 @@ install_rust() {
 				warn "缺少 libgcc_s.so.1，rustc 可能无法运行"
 			fi
 		fi
-		"$cargo_home/bin/rustc" -V >/dev/null 2>&1 || warn "rustc 仍无法运行，请手动安装 libgcc1（apk add libgcc1 / opkg install libgcc1）"
+		RUSTUP_HOME="$rustup_home" CARGO_HOME="$cargo_home" "$cargo_home/bin/rustc" -V >/dev/null 2>&1 || warn "rustc 仍无法运行，请手动安装 libgcc1（apk add libgcc1 / opkg install libgcc1）"
 	fi
 
 	rt_prog config 0 "安装 rustfmt / clippy 组件"

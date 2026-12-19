@@ -1,5 +1,10 @@
 # 更新日志
 
+## 归档说明（2026-12-20）
+
+- **本仓库已归档，不再维护**：运行环境安装器已并入 [HWYWL/LinuxBox](https://github.com/HWYWL/LinuxBox)（页面顶部切换栏「运行环境安装器」），后续更新与问题反馈请前往 LinuxBox 仓库
+- 顺带修复（同步到 LinuxBox）：Rust 安装失败——`versions.conf` 中 `RUSTUP_SHA_*` 因 rustup-init 滚动更新而过时，现改为安装时优先读取官方 `rustup-init.sha256`，`versions.conf` 常量仅作兜底并更新为当前值；同时修正 `rustc -V` 检查缺少 `RUSTUP_HOME` 导致的误报
+
 ## v1.0.20（2026-12-19）
 
 **不再自动下载：装完应用、打开页面都不会下载任何运行时；点哪个运行时的「安装」就只下载哪个。**

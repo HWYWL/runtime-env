@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **本仓库已归档（不再维护）。** 运行环境安装器已并入 [**HWYWL/LinuxBox**](https://github.com/HWYWL/LinuxBox)：
+> 在 LinuxBox 页面顶部切换栏选择「运行环境安装器」即可使用，安装脚本、版本清单与内置资产随 LinuxBox 软件包一起发布。
+> 新问题与更新请前往 https://github.com/HWYWL/LinuxBox 。
+
 # 运行环境安装器 · Runtime Installer
 
 [![Release](https://img.shields.io/github/v/release/HWYWL/runtime-env?color=2ea043)](https://github.com/HWYWL/runtime-env/releases)
