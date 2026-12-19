@@ -179,11 +179,18 @@ return view.extend({
 					]),
 					E('div', { 'class': 're-pdesc', id: 're-pd-' + c.name }, '')
 				]),
-				E('button', {
-					'class': 're-btn re-btn-danger re-uninst',
-					'data-comp': c.name,
-					disabled: st.installed ? null : 'disabled'
-				}, _('卸载'))
+				E('div', { 'class': 're-row-btns' }, [
+					E('button', {
+						'class': 're-btn re-btn-inst',
+						'data-install': c.name,
+						title: st.installed ? _('已安装：点此可重装 / 切换版本') : _('只安装此运行时')
+					}, st.installed ? _('重装') : _('安装')),
+					E('button', {
+						'class': 're-btn re-btn-danger re-uninst',
+						'data-comp': c.name,
+						disabled: st.installed ? null : 'disabled'
+					}, _('卸载'))
+				])
 			]);
 		});
 
@@ -191,7 +198,7 @@ return view.extend({
 			E('style', {}, this.css()),
 			E('div', { 'class': 're-h1' }, _('运行环境安装器')),
 			E('p', { 'class': 're-intro' },
-				_('把常用开发运行时安装到指定磁盘，自动完成镜像配置、缓存目录与 PATH 设置，安装过程无需人工干预。')),
+				_('把常用开发运行时安装到指定磁盘，自动完成镜像配置、缓存目录与 PATH 设置。点哪个运行时的「安装」就只下载哪个，不会在打开页面或安装应用时自动下载。')),
 
 			E('div', { 'class': 're-card' }, [
 				E('div', { 'class': 're-card-title' }, _('安装位置')),
@@ -214,7 +221,7 @@ return view.extend({
 
 			E('div', { 'class': 're-card' }, [
 				E('div', { 'class': 're-card-head' }, [
-					E('div', { 'class': 're-card-title' }, _('选择运行时')),
+					E('div', { 'class': 're-card-title' }, _('选择运行时（点每行的「安装」只装该运行时）')),
 					E('div', { 'class': 're-head-btns' }, [
 						E('button', { 'class': 're-btn re-btn-mini', id: 're-check-all' }, _('全选')),
 						E('button', { 'class': 're-btn re-btn-mini', id: 're-check-none' }, _('全不选'))
@@ -246,7 +253,7 @@ return view.extend({
 			]),
 
 			E('div', { 'class': 're-actions' }, [
-				E('button', { 'class': 're-btn', id: 're-install' }, _('开始安装')),
+				E('button', { 'class': 're-btn', id: 're-install', style: 'display:none' }, _('开始安装')),
 				E('button', {
 					'class': 're-btn',
 					id: 're-stop',
@@ -279,7 +286,7 @@ return view.extend({
 						rel: 'noreferrer'
 					}, 'GitHub'),
 					'　·　',
-					_('作者') + ' 一叶秋枫　·　v1.0.19'
+					_('作者') + ' 一叶秋枫　·　v1.0.20'
 				])
 			])
 		]);
@@ -372,8 +379,14 @@ return view.extend({
 			'#re-root .re-badge{font-size:11px;font-weight:500;padding:1px 7px;border-radius:10px;',
 			'background:#eef1f5;color:#6a7482;line-height:1.7;white-space:nowrap}',
 			'#re-root .re-badge.re-ok{background:rgba(46,160,67,.14);color:#2ea043}',
-			'#re-root .re-uninst{flex:0 0 auto;margin-left:auto;align-self:flex-start}',
-			'#re-root .re-prog{flex:1 1 210px;min-width:150px;max-width:430px;padding-top:6px}',
+			'#re-root .re-row-btns{display:flex;align-items:center;gap:8px;margin-left:auto;align-self:flex-start;flex:0 0 auto}',
+			'#re-root .re-btn-inst{background:#1f6feb;border-color:#1f6feb;color:#ffffff}',
+			'#re-root .re-btn-inst:hover{background:#1a5fd0;border-color:#1a5fd0}',
+			'#re-root .re-btn-inst:active{background:#164fb3}',
+			'#re-root .re-btn-inst:disabled{background:#e6eaf0;border-color:#d8dee8;color:#8a9199;opacity:1}',
+			'#re-root .re-btn-inst:disabled:hover{background:#e6eaf0;border-color:#d8dee8}',
+			'#re-root .re-uninst{margin-left:0}',
+			'#re-root .re-prog{flex:1 1 100%;order:5;min-width:150px;max-width:100%;padding-top:0;margin-left:36px;margin-top:-6px}',
 			'#re-root .re-pbar{position:relative;height:8px;border-radius:6px;background:#e6eaf0;overflow:hidden}',
 			'#re-root .re-pbar>i{display:block;height:100%;width:0;border-radius:6px;background:#2ea05a;transition:width .4s ease}',
 			'#re-root .re-pbar.re-ok>i{background:#2ea05a}',
@@ -453,6 +466,15 @@ return view.extend({
 
 		var btn = document.getElementById('re-install');
 		if (btn) btn.addEventListener('click', function() { self.doInstall(); });
+
+		// 行内「安装」按钮：只装这一行对应的运行时
+		document.querySelectorAll('.re-btn-inst').forEach(function(b) {
+			b.addEventListener('click', function(ev) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				self.doInstallOne(b.getAttribute('data-install'));
+			});
+		});
 
 		var stp = document.getElementById('re-stop');
 		if (stp) stp.addEventListener('click', function() { self.doStop(); });
@@ -622,9 +644,52 @@ return view.extend({
 		});
 	},
 
+	// 单组件安装：等价于点该行的「安装」按钮，只传一个组件给 start.sh
+	doInstallOne: function(name) {
+		var self = this;
+		var disk = this.diskValue();
+		if (!disk) return this.setMsg(_('请先选择安装磁盘'), true);
+		if (!name) return;
+
+		var target = disk + '/dev-env';
+		var mode = this.mode();
+		var st = (this.state.status && this.state.status.comps) || [];
+		var sw = st.filter(function(x) {
+			return x.name === name && x.installed && x.match === false;
+		});
+		if (sw.length && !window.confirm(_('该组件已装其他版本，继续会删除旧版本目录后重新下载：')
+			+ sw.map(function(x) { return x.title + ' ' + x.version; }).join('、') + _('。确定继续？')))
+			return;
+		if (mode === 'overwrite' && st.some(function(x) { return x.name === name && x.installed; })
+			&& !window.confirm(_('覆盖重装会先删除该组件的目录（含缓存与 pip 包），然后重新下载安装。确定继续？')))
+			return;
+		var btn = document.getElementById('re-install');
+		if (btn) btn.disabled = true;
+		this.setMsg(_('正在启动安装任务…'));
+		this.showLog(true);
+		this.resetProgress(1);
+
+		fs.exec('/usr/libexec/runtime-installer/start.sh', [target, name, mode]).then(function(res) {
+			var r = {};
+			try { r = JSON.parse((res.stdout || '').trim()); } catch (e) {}
+			if (r.ok === false) {
+				self.setMsg(r.msg || _('启动失败'), true);
+				if (btn) btn.disabled = false;
+				return;
+			}
+			var sb = document.getElementById('re-stop');
+			if (sb) sb.disabled = false;
+			self.setMsg(_('安装中，请勿关闭页面…'));
+			self.startPoll();
+		}).catch(function(e) {
+			self.setMsg(_('启动失败：') + e, true);
+			if (btn) btn.disabled = false;
+		});
+	},
+
 	doStop: function() {
 		var self = this;
-		if (!window.confirm(_('确定停止当前安装任务？已装完的组件保留，未完成的重新点「开始安装」即可续装。'))) return;
+		if (!window.confirm(_('确定停止当前安装任务？已装完的组件保留，未完成的重新点对应行的「安装」即可续装。'))) return;
 		var b = document.getElementById('re-stop');
 		if (b) b.disabled = true;
 		this.setMsg(_('正在停止…'));
@@ -787,7 +852,7 @@ return view.extend({
 				if (sb) sb.disabled = true;
 				var m = /__RTENV_DONE__ rc=(\d+)/.exec(r.text || '');
 				if (m && m[1] === '130')
-					self.setMsg(_('安装已手动停止，未完成的组件可再点「开始安装」续装'));
+					self.setMsg(_('安装已手动停止，未完成的组件可再点对应行的「安装」续装'));
 				else if (m && m[1] !== '0')
 					self.setMsg(_('安装结束，但存在错误，请查看日志'), true);
 				else
@@ -822,6 +887,11 @@ return view.extend({
 				}
 				var btn = row.querySelector('.re-uninst');
 				if (btn) btn.disabled = !s.installed;
+				var ib = row.querySelector('.re-btn-inst');
+				if (ib) {
+					ib.textContent = s.installed ? _('重装') : _('安装');
+					ib.title = s.installed ? _('已安装：点此可重装 / 切换版本') : _('只安装此运行时');
+				}
 			});
 			// Java 行按最新状态刷新描述与体积
 			var jselEl = document.getElementById('re-java-sel');

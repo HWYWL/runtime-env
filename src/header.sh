@@ -16,7 +16,7 @@ else
 	META_DIR=/usr/lib/opkg
 fi
 
-VER=1.0.19
+VER=1.0.20
 echo "=============================================="
 echo " 运行环境安装器 v$VER  ·  作者 一叶秋枫"
 echo " 项目主页： https://github.com/HWYWL/runtime-env"
@@ -109,16 +109,15 @@ fi
 echo ""
 
 # ---------------------------------------------------------------
-# 安装完应用即自动开始下载缺失的运行时
-#  · 升级安装（覆盖旧版本）默认走 skip：已装组件原样保留，只补缺失的
-#  · 只有 RTENV_FORCE=1 ./xxx.run 才会全量覆盖重装
-#  · 完全不动运行时：RTENV_NO_AUTOSTART=1 ./xxx.run
+# 安装完应用后默认【不】自动下载任何运行时：由用户打开页面后逐个点「安装」
+#  · 需要旧版的全自动补缺：RTENV_AUTO_INSTALL=1 ./xxx.run（只补缺失的核心六件）
+#  · 需要全量覆盖重装：RTENV_FORCE=1 ./xxx.run（隐含 RTENV_AUTO_INSTALL=1）
 # ---------------------------------------------------------------
-if [ "${RTENV_NO_AUTOSTART:-0}" = "1" ]; then
+if [ "${RTENV_AUTO_INSTALL:-0}" != "1" ] && [ "${RTENV_FORCE:-0}" != "1" ]; then
 	if [ "${LUA_LUCI:-0}" = "1" ]; then
-		echo "已跳过自动下载（RTENV_NO_AUTOSTART=1）。用上面的 start.sh 命令安装即可。"
+		echo "安装完成（未自动下载运行时）。用上面的 start.sh 命令按需安装。"
 	else
-		echo "已跳过自动下载（RTENV_NO_AUTOSTART=1）。打开页面点「开始安装」即可。"
+		echo "安装完成（未自动下载运行时）。打开页面后，点哪个运行时的「安装」就只下载哪个。"
 	fi
 	echo ""
 	exit 0
