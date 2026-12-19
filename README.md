@@ -246,6 +246,10 @@ Deno / Bun 的 zip 按版本分子目录：`deno/v2.9.8/deno-x86_64-unknown-linu
 
 ### iStore 软件包（ipk / apk）
 
+> 发布 v1.0.20 时，Release 需同时上传 `runtime-installer-1.0.20-assets.tar.gz`（结构：根下 `assets/unzip-<arch>`、
+> `assets/glibc-<arch>.tar.gz`、`assets/luajit-<arch>.tar.gz`，与 v1.0.19 相同），`build-istore.sh` / `build-apk.sh` 会据此构建。
+
+
 除 `.run` 外，仓库也提供上架 iStore 官方商店用的标准安装包：
 
 ```sh
